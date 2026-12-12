@@ -21,7 +21,6 @@
     },
     "require-dev": {
         "phpunit/phpunit": "10.*",
-        "phpstan/phpstan": "=2.1.17",
-        "kwn/php-rdkafka-stubs": "@dev"
+        "phpstan/phpstan": "=2.1.17"
     }
 }

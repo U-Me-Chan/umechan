@@ -20,7 +20,7 @@ use PK\Boards\Services\BoardService;
 use PK\Cache\Memcached;
 use PK\Events\ChanEventBuilder;
 use PK\Events\FilestoreEventBuilder;
-use PK\Events\MessageBrokers\KafkaWrapper;
+use PK\Events\MessageBrokers\NullMessageBroker;
 use PK\OpenApi\Controllers\GetOpenApiSpecification;
 use PK\OpenApi\Controllers\GetRedocPage;
 use PK\Posts\PostStorage;
@@ -75,7 +75,8 @@ $db = new Medoo([
     'collation'     => 'utf8mb4_unicode_ci'
 ]);
 
-$message_broker = new KafkaWrapper(['kafka:9092']);
+// TODO: заменить на реальную реализацию MessageBroker при подключении брокера сообщений
+$message_broker = new NullMessageBroker();
 
 $cache = new Memcached();
 

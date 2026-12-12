@@ -6,11 +6,8 @@ RUN apk add --no-cache --virtual \
   autoconf \
   g++ \
   make \
-  librdkafka \
-  librdkafka-dev \
   linux-headers && \
   pecl install memcached && \
-  pecl install rdkafka && \
   docker-php-ext-enable memcached && \
   docker-php-ext-install -j$(nproc) pdo_mysql zip && \
   docker-php-source delete

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "df56b376d4e518434d6a3f4c71b24d90",
+    "content-hash": "015498dbb27948117c5fb071c3fd14e2",
     "packages": [
         {
             "name": "catfan/medoo",
@@ -1190,45 +1190,6 @@
         }
     ],
     "packages-dev": [
-        {
-            "name": "kwn/php-rdkafka-stubs",
-            "version": "dev-master",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/kwn/php-rdkafka-stubs.git",
-                "reference": "c1e743c5d1685c7ade27d588f44bef614d0705bc"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/kwn/php-rdkafka-stubs/zipball/c1e743c5d1685c7ade27d588f44bef614d0705bc",
-                "reference": "c1e743c5d1685c7ade27d588f44bef614d0705bc",
-                "shasum": ""
-            },
-            "require": {
-                "ext-rdkafka": ">=6.0"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^8.2.4"
-            },
-            "default-branch": true,
-            "type": "library",
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Karol Wnuk",
-                    "email": "k.wnuk@ascetic.pl"
-                }
-            ],
-            "description": "Rdkafka extension stubs for your IDE",
-            "support": {
-                "issues": "https://github.com/kwn/php-rdkafka-stubs/issues",
-                "source": "https://github.com/kwn/php-rdkafka-stubs/tree/master"
-            },
-            "time": "2025-11-26T20:04:16+00:00"
-        },
         {
             "name": "myclabs/deep-copy",
             "version": "1.13.4",
@@ -2901,9 +2862,7 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {
-        "kwn/php-rdkafka-stubs": 20
-    },
+    "stability-flags": {},
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {},
