@@ -37,4 +37,17 @@ class Memcached implements Cache
     {
         $this->memcached->delete($key);
     }
+
+    public function increment(string $key): int
+    {
+        $value = $this->memcached->increment($key);
+
+        if ($value === false) {
+            $this->memcached->add($key, 0);
+
+            $value = $this->memcached->increment($key);
+        }
+
+        return $value === false ? 1 : (int) $value;
+    }
 }

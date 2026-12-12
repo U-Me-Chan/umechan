@@ -119,12 +119,6 @@ if (PHP_SAPI == 'cli') {
 /** @var Router */
 $r = new Router();
 
-$r->addRoute('GET', '/test', new GetDebugRequestData());
-$r->addRoute('POST', '/test', new GetDebugRequestData());
-$r->addRoute('PUT', '/test', new GetDebugRequestData());
-$r->addRoute('PATCH', '/test', new GetDebugRequestData());
-$r->addRoute('DELETE', '/test', new GetDebugRequestData());
-
 $r->addRoute('GET', '/board/all', new BoardsFetcher($board_service, $db));
 
 $r->addRoute('GET', '/v2/board', new GetBoardList($board_service));

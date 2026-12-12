@@ -9,49 +9,37 @@ use PK\RequestHandler;
 
 class MemcachedRequestHandler extends RequestHandler
 {
-    private const CACHE_KEY = 'chan-api-response-caches';
-    private const EXPIRATION_TIME_SECONDS = 60 * 60 * 24;
+    private const ENTRY_KEY_PREFIX        = 'chan-api-cache:';
+    private const CACHE_VERSION_KEY       = 'chan-api-cache-version-key:';
+    private const MUTATION_METHODS        = ['PATCH', 'PUT', 'POST'];
+    private const EXPIRATION_TIME_SECONDS = 60 * 5;
 
-    /** @phpstan-ignore missingType.iterableValue */
     public function __construct(
         private ?RequestHandler $sucessor,
-        private Cache $cache,
-        private array $cache_map = []
+        private Cache $cache
     ) {
         parent::__construct($sucessor);
-
-        $_cache = $this->cache->get(self::CACHE_KEY);
-
-        $this->cache_map = $_cache === null ? [] : $_cache;
     }
 
     protected function processing(Request $req): ?Response
     {
-        if (in_array($req->getMethod(), ['POST', 'UPDATE', 'DELETE', 'PATCH', 'PUT'])) {
-            $this->cache_map = [];
-            $this->cache->delete(self::CACHE_KEY);
+        if (in_array($req->getMethod(), self::MUTATION_METHODS)) {
+            $res = $this->sucessor?->handle($req);
 
-            return null;
-        }
-
-        if ($req->getPath() == '/api/test') {
-            return null;
-        }
-
-        $cached_result = $this->cache_map[$req->getHash()] ?? null;
-
-        if (!$cached_result) {
-            $res = $this->sucessor->handle($req);
-
-            if ($res->getCode() !== 200) {
-                return $res;
+            if ($res !== null && $res->getCode() >= 200 && $res->getCode() < 300) {
+                $this->cache->increment(self::CACHE_VERSION_KEY);
             }
-
-            $this->cache_map[$req->getHash()] = $res;
-            $this->cache->set(self::CACHE_KEY, $this->cache_map, self::EXPIRATION_TIME_SECONDS);
 
             return $res;
         }
+
+        if ($req->getMethod() !== 'GET') {
+            return null;
+        }
+
+        $entry_key = $this->entryKey($req);
+
+        $cached_result = $this->cache->get($entry_key);
 
         if ($cached_result instanceof Response) {
             $cached_result->setHeader('X-Pissykaka-Cache-Response: yes');
@@ -59,6 +47,35 @@ class MemcachedRequestHandler extends RequestHandler
             return $cached_result;
         }
 
-        return null;
+        $res = $this->sucessor?->handle($req);
+
+        if ($res === null || $res->getCode() !== 200) {
+            return $res;
+        }
+
+        $this->cache->set($entry_key, $res, self::EXPIRATION_TIME_SECONDS);
+
+        return $res;
+    }
+
+    private function entryKey(Request $req): string
+    {
+        $serialized = $req->getSerializedToJson();
+
+        if (!$this->isHotReloadContentPath($req->getPath())) {
+            return self::ENTRY_KEY_PREFIX . hash('sha256', $serialized);
+        }
+
+        /** @var int */
+        $version = (int) $this->cache->get(self::CACHE_VERSION_KEY, 0);
+
+        return self::ENTRY_KEY_PREFIX . hash('sha256', $serialized . ':posts-v' . $version);
+    }
+
+    private function isHotReloadContentPath(string $path): bool
+    {
+        return preg_match('#^/api/v2/post/[0-9]+(/files)?$#', $path) === 1
+            || preg_match('#^/api/v2/board/[a-z+]+$#', $path) === 1
+            || $path === '/api/board/all';
     }
 }
