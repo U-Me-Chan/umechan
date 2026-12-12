@@ -1,6 +1,6 @@
 <template>
 <div class="thread" ref="thread-top" id="thread-top">
-  <h3>/{{post.board.tag}}/:{{post.subject ?? '...'}}</h3>
+  <h3 class="y2k-terminal thread-title">/{{post.board.tag}}/:{{post.subject ?? '...'}}</h3>
   
   <Thread
     :board="post.board"
@@ -133,8 +133,12 @@ h3 {
     margin-top: 10px;
 }
 
+.thread-title {
+    display: block;
+}
+
 .thread {
-    background-color: var(--color-surface);
+    /* background-color: var(--color-surface); */
     margin-top: 0;
     overflow-wrap: anywhere;
     max-width: 1280px;
@@ -151,6 +155,6 @@ h3 {
 }
 
 .post-active {
-    border: 3px dotted blue;
+    border: 3px dotted var(--color-tos-title-a);
 }
 </style>

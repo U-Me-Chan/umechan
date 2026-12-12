@@ -9,18 +9,14 @@
   --color-link: #a00;
   --color-link-hover: #c22;
   --color-border: #ddd;
-  --color-border-light: #eee;
   --color-accent: #7957d5;
-  --color-accent-hover: #6a4bc4;
   --color-code-bg: #f5f2f0;
   --color-blockquote: #083;
-  --color-blockquote-bg: transparent;
-  --color-tag-bg: #f5f5f5;
+  --color-tag-bg: transparent;
   --color-tag-text: #333;
   --color-tag-info-bg: #e3f2fd;
   --color-tag-info-text: #1565c0;
-  --color-card-bg: #fff;
-  --color-card-border: #ede7fb;
+  --color-card-bg: #eee;
   --color-reply-border: grey;
   --color-footer-gradient-start: #fafafa;
   --color-footer-gradient-end: #ffffff;
@@ -28,21 +24,14 @@
   --color-input-bg: #fff;
   --color-input-text: #000;
   --color-input-border: #ccc;
-  --color-btn-bg: #333;
   --color-btn-text: #fafafa;
-  --color-btn-border: #444;
-  --color-btn-hover: #555;
   --color-pagination-bg: #fff;
   --color-radio-title-bg: #e8ffff;
   --color-radio-title-border: #000;
   --color-radio-shadow: #8e8ed2;
-  --color-file-btn-bg: #007bff;
-  --color-file-btn-text: #fff;
-  --color-file-btn-hover: #0056b3;
-  --color-file-btn-disabled: #ccc;
   --color-loading-overlay: rgba(255, 255, 255, 0.8);
   --color-modal-bg: rgba(0, 0, 0, 0.5);
-  --color-poster-tag-bg: #f5f5f5;
+  --color-poster-tag-bg: transparent;
   --color-poster-tag-text: #333;
   --color-success-tag-bg: #48c78e;
   --color-success-tag-text: #fff;
@@ -51,28 +40,59 @@
   --color-toggle-form-border: #444;
   --color-upload-bg: #f5f5f5;
   --color-upload-text: #333;
-  --color-media-border: #ede7fb;
-  --color-youtube-border: red;
   --color-progress-bg: #e0e0e0;
   --color-progress-fill: #007bff;
   --color-navigation-bg: #007bff;
   --color-navigation-text: #fff;
   --color-navigation-hover: #0056b3;
   --color-navigation-disabled: #ccc;
-  --color-infotag-bg: #f5f5f5;
-  --color-infotag-text: #666;
   --color-hashtag-color: red;
   --color-table-border: #ddd;
   --color-shadow: rgba(0, 0, 0, 0.15);
   --color-shadow-inset: inset 2px 1px 2px 1px;
   --color-shadow-inset-grey: inset 1px 1px 1px 1px;
-  --color-tooltip-bg: #333;
-  --color-tooltip-text: #fff;
+  --color-tos-blob-1: rgba(255, 178, 214, 0.55);
+  --color-tos-blob-2: rgba(168, 214, 255, 0.5);
+  --color-tos-dot: rgba(122, 111, 240, 0.12);
+  --color-tos-title-a: #ff8fc2;
+  --color-tos-title-b: #a08cff;
+  --color-tos-title-c: #6fc3ff;
+  --color-tos-title-outline: #ccc;
+  --color-tos-card-border: rgba(255, 178, 214, 0.55);
+  --color-tos-card-hover-border: #9fd2ff;
+  --color-tos-shine: rgba(255, 255, 255, 0.75);
+  --color-tos-terminal: #7a6ff0;
+  --color-tos-tag-bg: rgba(255, 255, 255, 0.65);
+  --color-tos-sticky-1-bg: #fff3b8;
+  --color-tos-sticky-1-ink: #7a5c00;
+  --color-tos-sticky-2-bg: #ffe0ef;
+  --color-tos-sticky-2-ink: #96325e;
+  --color-tos-sticky-3-bg: #ddf3ff;
+  --color-tos-sticky-3-ink: #1f5e80;
+  --color-tos-sticky-4-bg: #e6ffe0;
+  --color-tos-sticky-4-ink: #2f6b33;
+  --color-tos-tape: rgba(255, 255, 255, 0.55);
+  --color-tos-board-bg: rgba(255, 255, 255, 0.35);
+  --color-hr: transparent;
+
+  /* ===== Girl diary tabs (light) ===== */
+  --font-diary: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', 'Comic Neue', cursive;
+  --color-diary-bg: #fff5fa;
+  --color-diary-border: #f6a8cd;
+  --color-diary-text: #96476e;
+  --color-diary-shadow: rgba(246, 168, 205, 0.35);
+  --color-diary-hole: #f0bcd6;
+  --color-diary-tape-a: rgba(255, 214, 236, 0.9);
+  --color-diary-tape-b: rgba(255, 255, 255, 0.75);
+  --color-diary-tab-a: #ffe1ee;
+  --color-diary-tab-b: #ece2ff;
+  --color-diary-tab-c: #ddf1ff;
+  --color-diary-badge-bg: #ffffff;
 }
 
 /* ===== Dark Theme ===== */
 .theme-dark {
-  --color-bg: #121212;
+  --color-bg: #222;
   --color-surface: #1e1e1e;
   --color-surface-secondary: #252525;
   --color-text: #ffffff;
@@ -80,40 +100,29 @@
   --color-link: #cf6679;
   --color-link-hover: #e57373;
   --color-border: #333;
-  --color-border-light: #2a2a2a;
   --color-accent: #9c7cdb;
-  --color-accent-hover: #b093e8;
   --color-code-bg: #2a2a2a;
   --color-blockquote: #4caf50;
-  --color-blockquote-bg: transparent;
-  --color-tag-bg: #2c2c2c;
+  --color-tag-bg: transparent;
   --color-tag-text: #e0e0e0;
   --color-tag-info-bg: #546878;
   --color-tag-info-text: #ffffff;
-  --color-card-bg: #1e1e1e;
-  --color-card-border: #3a2d5c;
+  --color-card-bg: #252525;
   --color-reply-border: #444;
   --color-footer-gradient-start: #1e1e1e;
   --color-footer-gradient-end: #252525;
-  --color-header-bg: #1e1e1e;
+  --color-header-bg: #252525;
   --color-input-bg: #2a2a2a;
   --color-input-text: #e0e0e0;
   --color-input-border: #444;
-  --color-btn-bg: #555;
   --color-btn-text: #e0e0e0;
-  --color-btn-border: #666;
-  --color-btn-hover: #777;
   --color-pagination-bg: #1e1e1e;
-  --color-radio-title-bg: #1a3a3a;
-  --color-radio-title-border: #555;
-  --color-radio-shadow: #3a3a6e;
-  --color-file-btn-bg: #1565c0;
-  --color-file-btn-text: #fff;
-  --color-file-btn-hover: #1976d2;
-  --color-file-btn-disabled: #444;
+  --color-radio-title-bg: rgba(255, 120, 180, 0.13);
+  --color-radio-title-border: rgba(255, 120, 180, 0.13);
+  --color-radio-shadow: rgba(255, 120, 180, 0.13);
   --color-loading-overlay: rgba(18, 18, 18, 0.8);
   --color-modal-bg: rgba(0, 0, 0, 0.7);
-  --color-poster-tag-bg: #2c2c2c;
+  --color-poster-tag-bg: transparent;
   --color-poster-tag-text: #e0e0e0;
   --color-success-tag-bg: #2e7d32;
   --color-success-tag-text: #fff;
@@ -122,30 +131,64 @@
   --color-toggle-form-border: #555;
   --color-upload-bg: #2c2c2c;
   --color-upload-text: #e0e0e0;
-  --color-media-border: #3a2d5c;
-  --color-youtube-border: #c62828;
   --color-progress-bg: #333;
   --color-progress-fill: #1565c0;
   --color-navigation-bg: #1565c0;
   --color-navigation-text: #fff;
   --color-navigation-hover: #1976d2;
   --color-navigation-disabled: #444;
-  --color-infotag-bg: #2c2c2c;
-  --color-infotag-text: #bbb;
   --color-hashtag-color: #ef5350;
   --color-table-border: #444;
   --color-shadow: rgba(0, 0, 0, 0.4);
   --color-shadow-inset: inset 2px 1px 4px 1px;
   --color-shadow-inset-grey: inset 1px 1px 3px 1px #555;
-  --color-tooltip-bg: #555;
-  --color-tooltip-text: #e0e0e0;
+  --color-tos-blob-1: rgba(255, 120, 180, 0.13);
+  --color-tos-blob-2: rgba(110, 160, 255, 0.13);
+  --color-tos-dot: rgba(154, 140, 255, 0.08);
+  --color-tos-title-a: #ff7fb8;
+  --color-tos-title-b: #9a86ff;
+  --color-tos-title-c: #5fb4ff;
+  --color-tos-title-outline: #12121c;
+  --color-tos-card-border: rgba(255, 178, 214, 0.05);
+  --color-tos-card-hover-border: #6a5a9e;
+  --color-tos-shine: rgba(255, 255, 255, 0.1);
+  --color-tos-terminal: #79f2c0;
+  --color-tos-tag-bg: rgba(255, 255, 255, 0.06);
+  --color-tos-sticky-1-bg: #4d432a;
+  --color-tos-sticky-1-ink: #ffe9a8;
+  --color-tos-sticky-2-bg: #4d2c3d;
+  --color-tos-sticky-2-ink: #ffc4dd;
+  --color-tos-sticky-3-bg: #26404f;
+  --color-tos-sticky-3-ink: #b8e4ff;
+  --color-tos-sticky-4-bg: #2c4630;
+  --color-tos-sticky-4-ink: #c2f0c0;
+  --color-tos-tape: rgba(255, 255, 255, 0.12);
+  --color-tos-board-bg: rgba(255, 255, 255, 0.03);
+
+  /* ===== Girl diary tabs (dark) ===== */
+  --font-diary: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', 'Comic Neue', cursive;
+  --color-diary-bg: #38262f;
+  --color-diary-border: #8a5570;
+  --color-diary-text: #ffc9e0;
+  --color-diary-shadow: rgba(0, 0, 0, 0.4);
+  --color-diary-hole: #5d3b4c;
+  --color-diary-tape-a: rgba(255, 150, 200, 0.25);
+  --color-diary-tape-b: rgba(255, 255, 255, 0.08);
+  --color-diary-tab-a: #57394a;
+  --color-diary-tab-b: #463a5e;
+  --color-diary-tab-c: #2f4a5c;
+  --color-diary-badge-bg: rgba(255, 255, 255, 0.12);
 }
 
 /* ===== Apply theme variables to elements ===== */
 
 body {
-  background-color: var(--color-bg);
+  /* background-color: var(--color-bg); */
   color: var(--color-text);
+}
+
+hr {
+    background-color: var(--color-hr);
 }
 
 a {
@@ -160,25 +203,6 @@ a:hover {
   color: var(--color-text);
   background-color: var(--color-accent);
   border: 1px solid;
-}
-
-.board-list {
-  background-color: var(--color-header-bg);
-}
-
-.board-link {
-  margin: 0px;
-}
-
-.auth-panel-wrap,
-.radios-panel-wrap {
-  background-color: var(--color-surface);
-  border: 2px dotted var(--color-text-secondary);
-  padding: 10px;
-}
-
-.footer-wrap {
-  background: linear-gradient(180deg, var(--color-footer-gradient-start) 0%, var(--color-footer-gradient-end) 100%);
 }
 
 .toggle-form {
@@ -201,6 +225,7 @@ pre {
   max-width: auto;
   white-space: pre-wrap;
   word-wrap: break-word;
+  color: var(--color-blockquote);
 }
 
 .blockquote {
@@ -216,10 +241,6 @@ pre {
 
 .table, table, tr, th, td {
   border: 1px solid var(--color-table-border);
-}
-
-.pagination-list li {
-  background-color: var(--color-pagination-bg);
 }
 
 .media-box {
@@ -284,10 +305,12 @@ pre {
 
 /* Post card styles */
 .card {
+  position: relative;
   background-color: var(--color-card-bg);
   margin: 5px;
   padding: 10px;
 }
+
 
 .post-reply {
   background-color: var(--color-card-bg);
@@ -331,7 +354,7 @@ pre {
 
 .theme-dark .tag {
   background-color: var(--color-tag-bg);
-  color: var(--color-tag-text);
+  color: var(--color-tos-terminal);
 }
 
 .theme-dark .tag.is-info {
@@ -370,5 +393,83 @@ pre {
 }
 
 .theme-dark .post-message {
-    color: var(--color-text)
+    color: var(--color-text);
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+}
+
+#app::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-image:
+    radial-gradient(ellipse 60% 45% at 12% 8%, var(--color-tos-blob-1), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 88% 20%, var(--color-tos-blob-2), transparent 70%),
+    radial-gradient(var(--color-tos-dot) 1px, transparent 1.5px);
+  background-size: auto, auto, 22px 22px;
+}
+
+.y2k-heading {
+  display: inline-block;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  background-image: linear-gradient(
+    100deg,
+    var(--color-tos-title-a) 0%,
+    var(--color-tos-title-b) 45%,
+    var(--color-tos-title-c) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(2px 2px 0 var(--color-tos-title-outline))
+          drop-shadow(-1px -1px 0 var(--color-tos-title-outline));
+}
+
+.y2k-terminal {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  color: var(--color-tos-terminal);
+  letter-spacing: 0.12em;
+}
+
+.box {
+  border-radius: 16px;
+}
+
+.post.card {
+  border-radius: 20px;
+  border: 1px solid var(--color-tos-card-border);
+  box-shadow: 0 3px 10px var(--color-shadow);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.post.card:hover {
+  border-color: var(--color-tos-card-hover-border);
+  box-shadow: 0 6px 16px var(--color-shadow);
+}
+
+.tag:not(body) {
+    background-color: var(--color-tag-bg);
+}
+
+.button,
+.pagination-link,
+.pagination-ellipsis,
+.tag:not(.delete) {
+    border-radius: 999px;
+}
+
+.input,
+.textarea,
+.select select,
+.file-cta,
+.file-name {
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .post.card {
+    transition: none;
+  }
 }

@@ -292,8 +292,19 @@ export default {
 <style scoped>
 .form__title {
     text-align: center;
-    font-weight: 700;
+    font-weight: 900;
     font-size: 1.5rem;
+    letter-spacing: 0.06em;
+    background-image: linear-gradient(
+        100deg,
+        var(--color-tos-title-a) 0%,
+        var(--color-tos-title-b) 45%,
+        var(--color-tos-title-c) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(1px 1px 0 var(--color-tos-title-outline));
 }
 
 .form__sage-selector {

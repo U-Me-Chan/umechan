@@ -1,6 +1,8 @@
 <template>
 <div class="file-list">
-  <h1>Files</h1>
+  <div class="files-header">
+    <h1 class="y2k-heading">Files ✦</h1>
+  </div>
 
   <b-pagination
     :total="count"
@@ -103,11 +105,14 @@ export default {
 </script>
 
 <style scoped>
-h1 {
-    font-size: 40px;
+.files-header {
     text-align: center;
+}
+
+.files-header h1 {
+    font-size: clamp(36px, 6vw, 56px);
     margin: 20px;
-    color: var(--color-text);
+    transform: rotate(-1.5deg);
 }
 
 .files {

@@ -1,46 +1,47 @@
 <template>
 <div id="app">
-  <header class="board-list">
-    <a
-      :href="`/board/${board.tag}`"
-      class="board-link"
-      v-for="board in boards"
-      @click="selectBoard(board.tag, $event)"
-      :key="board.id"
-      v-bind:class="{ active: tag === board.tag }"
-      >
-      {{ board.name }} {{ board.new_posts_count ? `(+${board.new_posts_count})` : '' }}
-    </a>
+  <div class="layout-wrap">
+    <aside class="diary-sidebar">
+      <nav class="diary-tabs" aria-label="Доски">
+        <span class="diary-tape" aria-hidden="true"></span>
+        <a
+          :href="`/board/${board.tag}`"
+          class="diary-tab"
+          v-for="board in boards"
+          @click="selectBoard(board.tag, $event)"
+          :key="board.id"
+          v-bind:class="{ active: tag === board.tag }"
+          >
+          <span class="diary-tab-name">{{ board.name }}</span>
+          <span class="diary-tab-count" v-if="board.new_posts_count">+{{ board.new_posts_count }}</span>
+        </a>
 
-    <div class="theme-toggle-wrap">
-      <b-tooltip :label="isDark ? 'Светлая тема' : 'Тёмная тема'" position="is-bottom">
-        <b-switch
-          v-model="isDark"
-          type="is-info"
-          size="is-small"
-          rounded
-          class="theme-switch">
-          <span class="theme-switch-label">
-            <template v-if="!isDark">🌙</template>
-            <template v-else>☀️</template>
-          </span>
-        </b-switch>
-      </b-tooltip>
-    </div>
-  </header>
+        <a
+          href="#"
+          class="diary-tab diary-theme-toggle"
+          @click.prevent="toggleTheme"
+          :title="isDark ? 'Включить светлую тему' : 'Включить тёмную тему'"
+        >
+          <span class="diary-tab-name">{{ isDark ? '☀️ Светлая тема' : '🌙 Тёмная тема' }}</span>
+        </a>
+      </nav>
+    </aside>
 
-  <main class="columns-wrap">
-    <div class="main-content">
-      <b-loading :can-cancel="true" v-model="isLoading" :isFullPage="true"></b-loading>
-      <router-view/>
-    </div>
+    <div class="page-column">
+      <main class="columns-wrap">
+        <div class="main-content">
+          <b-loading :can-cancel="true" v-model="isLoading" :isFullPage="true"></b-loading>
+          <router-view/>
+        </div>
 
-    <div class="side-content-fixed">
-      <div class="radios-panel-wrap">
-        <Radio class="radio-content"/>
-      </div>
+        <div class="side-content-fixed">
+          <div class="radios-panel-wrap">
+            <Radio class="radio-content"/>
+          </div>
+        </div>
+      </main>
     </div>
-  </main>
+  </div>
 
   <footer class="footer-wrap">
     <div class="footer-content has-text-centered">
@@ -90,6 +91,9 @@ export default {
     })
   },
   methods: {
+    toggleTheme: function () {
+      this.isDark = !this.isDark;
+    },
     selectBoard: function (tag, event) {
       event.preventDefault();
       this.tag = tag;
@@ -117,6 +121,7 @@ export default {
 <style>
 html {
     background-color: var(--color-bg) !important;
+    background-repeat: repeat;
 }
 #app {
     font-family: Avenir, Helvetica, Arial, sans-serif;
@@ -128,15 +133,145 @@ p {
     margin: 10px;
 }
 
-.board-list {
-    display:flex;
-    justify-content: space-around;
-    flex-wrap: wrap;
-    min-height: 36px;
+/* ===== Layout: diary sidebar on the left ===== */
+.layout-wrap {
+    display: flex;
+    align-items: flex-start;
+    gap: 0 14px;
 }
 
-.board-link {
-    margin: 0px;
+.page-column {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.diary-sidebar {
+    position: sticky;
+    top: 12px;
+    flex: 0 0 auto;
+    width: 224px;
+    padding: 8px 6px 8px 8px;
+    z-index: 30;
+}
+
+/* ===== Girl diary tabs ===== */
+.diary-tabs {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 22px 12px 16px 24px;
+    background-color: var(--color-diary-bg);
+    border: 2px solid var(--color-diary-border);
+    border-radius: 6px 20px 20px 6px;
+    box-shadow: 3px 4px 0 var(--color-diary-shadow);
+    font-family: var(--font-diary);
+}
+
+/* notebook spine holes */
+.diary-tabs::before {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 16px;
+    bottom: 16px;
+    width: 6px;
+    background-image: radial-gradient(circle at 3px 3px, var(--color-diary-hole) 2.5px, transparent 3px);
+    background-size: 6px 17px;
+    background-repeat: repeat-y;
+}
+
+/* washi tape on top */
+.diary-tape {
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    transform: translateX(-50%) rotate(-3deg);
+    width: 86px;
+    height: 20px;
+    background: repeating-linear-gradient(
+        45deg,
+        var(--color-diary-tape-a) 0 8px,
+        var(--color-diary-tape-b) 8px 16px
+    );
+    border-radius: 2px;
+    box-shadow: 0 1px 3px var(--color-shadow);
+}
+
+.diary-tab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 14px 7px 12px;
+    color: var(--color-diary-text);
+    background-color: var(--color-diary-tab-a);
+    border: 1.5px dashed var(--color-diary-border);
+    border-radius: 999px 12px 12px 999px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-decoration: none;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.diary-tab:nth-of-type(3n+2) {
+    background-color: var(--color-diary-tab-b);
+}
+
+.diary-tab:nth-of-type(3n) {
+    background-color: var(--color-diary-tab-c);
+}
+
+/* little heart marker */
+.diary-tab::before {
+    content: '\2661'; /* ♡ */
+    margin-right: 6px;
+    opacity: 0.75;
+}
+
+.diary-tab:hover {
+    transform: translateX(5px);
+    border-color: var(--color-tos-card-hover-border);
+    box-shadow: 2px 3px 8px var(--color-shadow);
+    color: var(--color-diary-text);
+}
+
+.diary-tab.active,
+.diary-tab.active:hover {
+    background-image: linear-gradient(
+        100deg,
+        var(--color-tos-title-a) 0%,
+        var(--color-tos-title-b) 50%,
+        var(--color-tos-title-c) 100%
+    );
+    border-color: transparent;
+    color: #fff;
+    text-shadow: 1px 1px 0 var(--color-tos-title-outline);
+    transform: translateX(7px);
+    box-shadow: 2px 3px 8px var(--color-shadow);
+}
+
+.diary-tab.active::before {
+    content: '\2665'; /* ♥ */
+    opacity: 1;
+}
+
+.diary-tab-name {
+    overflow-wrap: anywhere;
+}
+
+.diary-tab-count {
+    flex: 0 0 auto;
+    font-size: 0.75em;
+    padding: 1px 8px;
+    background-color: var(--color-diary-badge-bg);
+    color: var(--color-diary-text);
+    border-radius: 999px;
+}
+
+.diary-tab.active .diary-tab-count {
+    background-color: rgba(255, 255, 255, 0.85);
+    color: #a3477c;
 }
 
 .columns-wrap {
@@ -146,7 +281,7 @@ p {
 .main-content,
 .footer-content {
     max-width: 1280px;
-    margin-inline: 150px 350px;
+    margin-inline: 10px 350px;
     box-sizing: border-box;
 }
 
@@ -169,6 +304,34 @@ p {
     padding-block: 45px 90px;
 }
 
+.footer-content strong {
+    display: inline-block;
+    font-size: 22px;
+    letter-spacing: 0.1em;
+    background-image: linear-gradient(
+        100deg,
+        var(--color-tos-title-a) 0%,
+        var(--color-tos-title-b) 45%,
+        var(--color-tos-title-c) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(1px 1px 0 var(--color-tos-title-outline));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .diary-tab {
+        transition: none;
+    }
+
+    .diary-tab:hover,
+    .diary-tab.active,
+    .diary-tab.active:hover {
+        transform: none;
+    }
+}
+
 @media (max-width: 1300px) {
   .main-content {
       margin-inline: 5px;
@@ -184,34 +347,102 @@ p {
   }
 }
 
-.theme-toggle-wrap {
-    display: flex;
-    align-items: center;
-    padding: 5px 10px;
-}
-
-.theme-switch-label {
-    font-size: 14px;
-    margin-left: 4px;
-    user-select: none;
-}
-
-.theme-switch .switch-track {
-    background-color: var(--color-tag-bg);
-    border: 1px solid var(--color-border);
-}
-
-.theme-switch.is-info .switch-checked .switch-thumb {
-    background-color: var(--color-accent);
-}
-
-.theme-switch .switch-track {
-    box-shadow: 0 0 1px var(--color-shadow);
-}
-
-@media (max-width: 1300px) {
-    .theme-toggle-wrap {
-        justify-content: center;
+/* ===== Mobile: diary becomes a horizontal tab strip on top ===== */
+@media (max-width: 768px) {
+    .layout-wrap {
+        flex-direction: column;
+        gap: 0;
     }
+
+    .diary-sidebar {
+        position: static;
+        width: 100%;
+        max-width: 100%;
+        padding: 14px 8px 6px;
+    }
+
+    .diary-tabs {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 16px 12px 12px;
+        border-radius: 16px;
+        max-width: 100%;
+    }
+
+    .diary-tabs::before {
+        display: none;
+    }
+
+    .diary-tape {
+        top: -8px;
+        left: 26px;
+        width: 64px;
+        transform: rotate(-3deg);
+    }
+
+    .diary-tab {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+        border-radius: 999px;
+        padding: 6px 12px;
+        white-space: normal;
+    }
+
+    .diary-tab:hover,
+    .diary-tab.active,
+    .diary-tab.active:hover {
+        transform: translateY(-2px);
+    }
+}
+
+/* ===== Theme selector styled as a hair clip (barrette) ===== */
+.diary-theme-toggle {
+    position: relative;
+    cursor: pointer;
+    padding-left: 28px;
+    border-style: solid;
+    background-image:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 48%),
+        linear-gradient(105deg, #ffd9e8 0%, #ffb3d1 45%, #ff8fb8 100%);
+    box-shadow:
+        inset 0 2px 3px rgba(255, 255, 255, 0.7),
+        inset 0 -2px 3px rgba(0, 0, 0, 0.1),
+        2px 3px 6px var(--color-shadow);
+}
+
+/* hinge of the clip */
+.diary-theme-toggle::before {
+    content: '';
+    position: absolute;
+    left: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 8px;
+    height: 8px;
+    margin-right: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff, var(--color-diary-border));
+    opacity: 1;
+}
+
+/* clasp on the other end */
+.diary-theme-toggle::after {
+    content: '';
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 12px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.15);
+}
+
+.diary-theme-toggle .diary-tab-name {
+    color: #7c2d52;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 </style>

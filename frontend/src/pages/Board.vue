@@ -1,6 +1,8 @@
 <template>
 <div class="board">
-  <h1>{{ tag }}</h1>
+  <div class="board-header">
+    <h1 class="y2k-heading">/{{ tag }}/</h1>
+  </div>
 
   <div v-if="!isMetaBoard">
     <center><b-button type="is-text" @click="isFormVisible = !isFormVisible">Создать тред</b-button></center>
@@ -172,10 +174,14 @@ export default {
 </script>
 
 <style scoped>
-h1 {
-    font-size: 20px;
+.board-header {
     text-align: center;
     margin-top: 10px;
+}
+
+.board-header h1 {
+    font-size: clamp(28px, 5vw, 44px);
+    transform: rotate(-1deg);
 }
 
 hr {
