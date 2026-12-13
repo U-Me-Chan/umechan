@@ -76,7 +76,7 @@
   --color-hr: transparent;
 
   /* ===== Girl diary tabs (light) ===== */
-  --font-diary: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', 'Comic Neue', cursive;
+  font-family: 'Bradley Hand', 'Comic Neue', cursive;
   --color-diary-bg: #fff5fa;
   --color-diary-border: #f6a8cd;
   --color-diary-text: #96476e;
@@ -166,7 +166,7 @@
   --color-tos-board-bg: rgba(255, 255, 255, 0.03);
 
   /* ===== Girl diary tabs (dark) ===== */
-  --font-diary: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', 'Comic Neue', cursive;
+  font-family: 'Bradley Hand', 'Comic Neue', cursive;
   --color-diary-bg: #252525;
   --color-diary-border: #252525;
   --color-diary-text: #ffc9e0;
@@ -182,10 +182,14 @@
 
 /* ===== Apply theme variables to elements ===== */
 
+.theme-dark body {
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+}
+
 body {
   /* background-color: var(--color-bg); */
   color: var(--color-text);
-  font-family: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', 'Comic Neue', cursive;
+  font-family: 'Bradley Hand', 'Comic Neue', cursive;
 }
 
 hr {

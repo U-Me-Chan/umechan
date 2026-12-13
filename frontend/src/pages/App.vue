@@ -136,7 +136,7 @@ html {
   background-repeat: repeat;
 }
 #app {
-  font-family: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', 'Comic Neue', cursive;
+  font-family: 'Bradley Hand', 'Comic Neue', cursive;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
