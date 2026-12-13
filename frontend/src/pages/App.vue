@@ -161,7 +161,6 @@ p {
   position: sticky;
   top: 12px;
   flex: 0 0 auto;
-  width: 224px;
   padding: 8px 6px 8px 8px;
   z-index: 30;
 }
@@ -265,10 +264,6 @@ p {
   margin-right: 6px;
   font-size: 1.1em;
   line-height: 1;
-}
-
-.diary-tab-name {
-  overflow-wrap: anywhere;
 }
 
 .diary-tab-count {
