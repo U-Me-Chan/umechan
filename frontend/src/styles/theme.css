@@ -185,6 +185,7 @@
 body {
   /* background-color: var(--color-bg); */
   color: var(--color-text);
+  font-family: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', 'Comic Neue', cursive;
 }
 
 hr {
