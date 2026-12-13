@@ -18,6 +18,11 @@ final class V20261213105727 extends AbstractMigration
      */
     public function change(): void
     {
+        // Эмодзи требуют utf8mb4; таблица могла быть создана с кодировкой по умолчанию (utf8mb3)
+        $this->execute(
+            'ALTER TABLE boards CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+        );
+
         $icons = [
             11 => '🗝️', // Hidden Place
             1  => '🌸', // Garden

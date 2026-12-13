@@ -19,7 +19,7 @@ final class V20251013201153 extends AbstractMigration
     public function change(): void
     {
         if (!$this->hasTable('boards')) {
-            $this->table('boards')
+            $this->table('boards', ['collation' => 'utf8mb4_unicode_ci'])
                 ->addColumn('tag', 'string', ['limit' => 100])
                 ->addColumn('name', 'string', ['limit' => 255])
                 ->addColumn('new_posts_count', 'integer', ['signed' => false, 'default' => 0])
