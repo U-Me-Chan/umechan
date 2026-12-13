@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@mdi/font": "^5.8.55",
-    "axios": "^0.25.0",
+    "axios": "^1.22.0",
     "babel-runtime": "^6.26.0",
     "buefy": "^0.9.8",
     "core-js": "^3.6.5",
@@ -28,6 +28,8 @@
     "@vue/cli-service": "~4.5.0",
     "babel-eslint": "^10.1.0",
     "eslint": "^6.7.2",
+    "eslint-config-prettier": "^8.10.2",
+    "eslint-plugin-prettier": "^3.4.1",
     "eslint-plugin-vue": "^6.2.2",
     "vue-template-compiler": "^2.6.11"
   },
@@ -38,7 +40,8 @@
     },
     "extends": [
       "plugin:vue/essential",
-      "eslint:recommended"
+      "eslint:recommended",
+      "plugin:prettier/recommended"
     ],
     "parserOptions": {
       "parser": "babel-eslint"

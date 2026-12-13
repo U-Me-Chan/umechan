@@ -1,3 +1,3 @@
 export function convertBytesToMegabytes(value) {
-  return value / 1024 / 1024;
+  return value / 1024 / 1024
 }

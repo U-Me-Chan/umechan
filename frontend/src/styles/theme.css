@@ -33,7 +33,7 @@
   --color-modal-bg: rgba(0, 0, 0, 0.5);
   --color-poster-tag-bg: transparent;
   --color-poster-tag-text: #333;
-  --color-success-tag-bg: #48c78e;
+  --color-success-tag-bg: #dca8b1;
   --color-success-tag-text: #fff;
   --color-toggle-form-bg: #333;
   --color-toggle-form-text: #aaa;
@@ -167,8 +167,8 @@
 
   /* ===== Girl diary tabs (dark) ===== */
   --font-diary: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', 'Comic Neue', cursive;
-  --color-diary-bg: #38262f;
-  --color-diary-border: #8a5570;
+  --color-diary-bg: #252525;
+  --color-diary-border: #252525;
   --color-diary-text: #ffc9e0;
   --color-diary-shadow: rgba(0, 0, 0, 0.4);
   --color-diary-hole: #5d3b4c;
@@ -188,7 +188,7 @@ body {
 }
 
 hr {
-    background-color: var(--color-hr);
+  background-color: var(--color-hr);
 }
 
 a {
@@ -197,6 +197,11 @@ a {
 
 a:hover {
   color: var(--color-link-hover);
+}
+
+.post-message {
+  padding-left: 20px;
+  font-size: 14px;
 }
 
 .active {
@@ -239,7 +244,11 @@ pre {
   color: var(--color-hashtag-color);
 }
 
-.table, table, tr, th, td {
+.table,
+table,
+tr,
+th,
+td {
   border: 1px solid var(--color-table-border);
 }
 
@@ -310,7 +319,6 @@ pre {
   margin: 5px;
   padding: 10px;
 }
-
 
 .post-reply {
   background-color: var(--color-card-bg);
@@ -393,8 +401,8 @@ pre {
 }
 
 .theme-dark .post-message {
-    color: var(--color-text);
-    font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  color: var(--color-text);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
 }
 
 #app::before {
@@ -403,8 +411,11 @@ pre {
   inset: 0;
   pointer-events: none;
   z-index: -1;
-  background-image:
-    radial-gradient(ellipse 60% 45% at 12% 8%, var(--color-tos-blob-1), transparent 70%),
+  background-image: radial-gradient(
+      ellipse 60% 45% at 12% 8%,
+      var(--color-tos-blob-1),
+      transparent 70%
+    ),
     radial-gradient(ellipse 55% 40% at 88% 20%, var(--color-tos-blob-2), transparent 70%),
     radial-gradient(var(--color-tos-dot) 1px, transparent 1.5px);
   background-size: auto, auto, 22px 22px;
@@ -424,7 +435,7 @@ pre {
   background-clip: text;
   color: transparent;
   filter: drop-shadow(2px 2px 0 var(--color-tos-title-outline))
-          drop-shadow(-1px -1px 0 var(--color-tos-title-outline));
+    drop-shadow(-1px -1px 0 var(--color-tos-title-outline));
 }
 
 .y2k-terminal {
@@ -450,14 +461,14 @@ pre {
 }
 
 .tag:not(body) {
-    background-color: var(--color-tag-bg);
+  background-color: var(--color-tag-bg);
 }
 
 .button,
 .pagination-link,
 .pagination-ellipsis,
 .tag:not(.delete) {
-    border-radius: 999px;
+  border-radius: 999px;
 }
 
 .input,
@@ -468,8 +479,111 @@ pre {
   border-radius: 12px;
 }
 
+/* ===== Verified poster badge animation ===== */
+.poster-verified {
+  position: relative;
+  display: inline-block;
+}
+
+.poster-verified .tag {
+  position: relative;
+  overflow: hidden;
+  animation: poster-glow 2.6s ease-in-out infinite alternate;
+}
+
+/* Shine sweep across the name */
+.poster-verified .tag::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  background-image: linear-gradient(
+    105deg,
+    transparent 40%,
+    var(--color-tos-shine) 50%,
+    transparent 60%
+  );
+  transform: translateX(-120%);
+  animation: poster-shine 3.2s ease-in-out infinite;
+}
+
+/* Twinkling sparkles around the name */
+.poster-verified::before,
+.poster-verified::after {
+  content: '\2726'; /* ✦ */
+  position: absolute;
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+  animation: poster-twinkle 1.8s ease-in-out infinite;
+}
+
+.poster-verified::before {
+  top: -6px;
+  right: -4px;
+  color: var(--color-tos-title-a);
+}
+
+.poster-verified::after {
+  bottom: -6px;
+  left: -4px;
+  color: var(--color-tos-title-c);
+  animation-delay: 0.9s;
+}
+
+@keyframes poster-glow {
+  from {
+    box-shadow:
+      0 0 2px 0 var(--color-success-tag-bg),
+      0 0 6px 1px color-mix(in srgb, var(--color-tos-title-a) 45%, transparent);
+  }
+  to {
+    box-shadow:
+      0 0 3px 0 var(--color-success-tag-bg),
+      0 0 12px 3px color-mix(in srgb, var(--color-tos-title-b) 60%, transparent);
+  }
+}
+
+@keyframes poster-shine {
+  0% {
+    transform: translateX(-120%);
+  }
+  55%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes poster-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.6) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1) rotate(25deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .post.card {
     transition: none;
+  }
+
+  .poster-verified .tag,
+  .poster-verified .tag::after,
+  .poster-verified::before,
+  .poster-verified::after {
+    animation: none;
+  }
+
+  .poster-verified .tag::after {
+    display: none;
+  }
+
+  .poster-verified::before,
+  .poster-verified::after {
+    opacity: 0.7;
   }
 }

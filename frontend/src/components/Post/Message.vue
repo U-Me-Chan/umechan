@@ -1,18 +1,24 @@
 <template>
-<div class="post-message" v-html="formattedMessage">
-</div>
+  <div class="post-message" @mouseover="onReplyLinkOver" @mouseout="onReplyLinkOut">
+    <div v-html="formattedMessage"></div>
+    <!-- 🗺️ превью поста по наведению на >>-ссылку (работает и внутри превью) -->
+    <ReplyMap ref="replyMap" :post-id="hoveredPostId" />
+  </div>
 </template>
 
 <script>
 import { parse } from '../../utils/post_parser'
+import ReplyMap from './ReplyMap.vue'
+import { replyLinkPreview } from '../../mixins/reply_link_preview'
 
 export default {
   name: 'Message',
+  components: {
+    ReplyMap
+  },
+  mixins: [replyLinkPreview],
   props: {
-    message: {
-      type: String,
-      default: ''
-    }
+    message: String
   },
   computed: {
     formattedMessage: function () {
@@ -21,47 +27,3 @@ export default {
   }
 }
 </script>
-
-<style>
-.post-message {
-    margin: 10px;
-    display: flex;
-    flex-direction: column;
-    font-size: 14px;
-}
-
-pre {
-    background-color: var(--color-code-bg);
-    max-width: auto;
-    white-space: pre-wrap;
-    word-wrap: break-word;
-}
-
-.blockquote {
-    margin-left: 0px;
-    padding-left: 5px;
-    color: var(--color-blockquote);
-}
-
-.hashtag {
-    padding-left: 5px;
-    color: var(--color-hashtag-color);
-}
-
-ol {
-    padding-left: 30px;
-}
-
-table, tr, th, td {
-    border: 1px solid var(--color-table-border);
-}
-
-ul {
-    list-style: inside;
-}
-
-.no-overlay .modal-background {
-    background-color: transparent !important;
-}
-</style>
-  

@@ -1,5 +1,9 @@
 <template>
-<b-tag size="is-small" :style="{ backgroundColor: 'var(--color-tag-info-bg)', color: 'var(--color-tag-info-text)' }">{{ subject }}</b-tag>
+  <b-tag
+    size="is-small"
+    :style="{ backgroundColor: 'var(--color-tag-info-bg)', color: 'var(--color-tag-info-text)' }"
+    >{{ subject }}</b-tag
+  >
 </template>
 
 <script>
@@ -11,9 +15,8 @@ export default {
 }
 </script>
 
-
 <style scoped>
 .post-subject {
-    white-space: normal;
+  white-space: normal;
 }
 </style>

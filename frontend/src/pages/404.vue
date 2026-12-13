@@ -11,21 +11,21 @@
 
 <style scoped>
 .not-found {
-    text-align: center;
+  text-align: center;
 }
 
 .not-found-code {
-    font-size: clamp(64px, 15vh, 140px);
-    margin-top: 20vh;
-    transform: rotate(-2deg);
+  font-size: clamp(64px, 15vh, 140px);
+  margin-top: 20vh;
+  transform: rotate(-2deg);
 }
 
 .spark {
-    font-size: 0.4em;
-    vertical-align: super;
+  font-size: 0.4em;
+  vertical-align: super;
 }
 
 .not-found p {
-    margin-bottom: 40vh;
+  margin-bottom: 40vh;
 }
 </style>

@@ -32,16 +32,13 @@
         <span class="note-doodle" aria-hidden="true">{{ doodles[index % doodles.length] }}</span>
       </a>
 
-      <p v-if="!boards.length" class="y2k-terminal empty-note">
-        loading stickers... ♡
-      </p>
+      <p v-if="!boards.length" class="y2k-terminal empty-note">loading stickers... ♡</p>
     </div>
   </div>
 </template>
 
 <script>
 import axios from 'axios'
-import { bus } from '../bus'
 
 const config = require('../../config')
 
@@ -56,187 +53,199 @@ export default {
   created: function () {
     var self = this
 
-    axios.get(config.chan_url + '/v2/board').then((response) => {
-      self.boards = response.data.payload.boards
-      bus.global.boards = response.data.payload.boards
-    }).catch((error) => {
-      console.log(error)
-    })
+    axios
+      .get(config.chan_url + '/v2/board')
+      .then((response) => {
+        self.boards = response.data.payload.boards
+      })
+      .catch(() => {})
   }
 }
 </script>
 
 <style scoped>
 .tos {
-    position: relative;
-    padding: 24px 16px 56px;
-    overflow: hidden;
+  position: relative;
+  padding: 24px 16px 56px;
+  overflow: hidden;
 }
 
 /* ===== header / logo ===== */
 .tos-header {
-    position: relative;
-    text-align: center;
-    margin-bottom: 36px;
+  position: relative;
+  text-align: center;
+  margin-bottom: 36px;
 }
 
 .tos-logo {
-    font-size: clamp(48px, 9vw, 88px);
-    transform: rotate(-1.5deg);
+  font-size: clamp(48px, 9vw, 88px);
+  transform: rotate(-1.5deg);
 }
 
 .spark {
-    font-size: 0.45em;
-    vertical-align: super;
-    background-image: linear-gradient(
-        100deg,
-        var(--color-tos-title-c),
-        var(--color-tos-title-a)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+  font-size: 0.45em;
+  vertical-align: super;
+  background-image: linear-gradient(100deg, var(--color-tos-title-c), var(--color-tos-title-a));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-.spark-l { margin-right: 0.3em; }
-.spark-r { margin-left: 0.3em; }
+.spark-l {
+  margin-right: 0.3em;
+}
+.spark-r {
+  margin-left: 0.3em;
+}
 
 .tos-tagline {
-    margin: 4px 0 0;
+  margin: 4px 0 0;
 }
 
 /* ===== sticky board ===== */
 .sticky-board {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-    gap: 30px 22px;
-    padding: 28px 22px;
-    background-color: var(--color-tos-board-bg);
-    border: 2px dashed var(--color-tos-card-border);
-    border-radius: 24px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 30px 22px;
+  padding: 28px 22px;
+  background-color: var(--color-tos-board-bg);
+  border: 2px dashed var(--color-tos-card-border);
+  border-radius: 24px;
 }
 
 /* ===== sticky note ===== */
 .sticky-note {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-height: 150px;
-    padding: 26px 18px 18px;
-    border-radius: 4px 4px 14px 4px;
-    text-decoration: none;
-    transform: rotate(var(--tilt, 0deg));
-    box-shadow: 3px 5px 12px var(--color-shadow);
-    font-family: 'Comic Sans MS', 'Segoe Print', 'Bradley Hand', cursive;
-    transition: transform 0.25s ease, box-shadow 0.25s ease;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 150px;
+  padding: 26px 18px 18px;
+  border-radius: 4px 4px 14px 4px;
+  text-decoration: none;
+  transform: rotate(var(--tilt, 0deg));
+  box-shadow: 3px 5px 12px var(--color-shadow);
+  font-family: 'Comic Sans MS', 'Segoe Print', 'Bradley Hand', cursive;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 /* curled corner */
 .sticky-note::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 0;
-    height: 0;
-    border-style: solid;
-    border-width: 0 0 22px 22px;
-    border-color: transparent transparent var(--color-shadow) transparent;
-    opacity: 0.35;
-    border-radius: 0 0 14px 0;
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 0 22px 22px;
+  border-color: transparent transparent var(--color-shadow) transparent;
+  opacity: 0.35;
+  border-radius: 0 0 14px 0;
 }
 
 .sticky-note:hover {
-    transform: rotate(0deg) translateY(-6px) scale(1.03);
-    box-shadow: 6px 12px 22px var(--color-shadow);
-    z-index: 2;
+  transform: rotate(0deg) translateY(-6px) scale(1.03);
+  box-shadow: 6px 12px 22px var(--color-shadow);
+  z-index: 2;
 }
 
 /* note colors */
-.note-color-0 { background-color: var(--color-tos-sticky-1-bg); color: var(--color-tos-sticky-1-ink); }
-.note-color-1 { background-color: var(--color-tos-sticky-2-bg); color: var(--color-tos-sticky-2-ink); }
-.note-color-2 { background-color: var(--color-tos-sticky-3-bg); color: var(--color-tos-sticky-3-ink); }
-.note-color-3 { background-color: var(--color-tos-sticky-4-bg); color: var(--color-tos-sticky-4-ink); }
+.note-color-0 {
+  background-color: var(--color-tos-sticky-1-bg);
+  color: var(--color-tos-sticky-1-ink);
+}
+.note-color-1 {
+  background-color: var(--color-tos-sticky-2-bg);
+  color: var(--color-tos-sticky-2-ink);
+}
+.note-color-2 {
+  background-color: var(--color-tos-sticky-3-bg);
+  color: var(--color-tos-sticky-3-ink);
+}
+.note-color-3 {
+  background-color: var(--color-tos-sticky-4-bg);
+  color: var(--color-tos-sticky-4-ink);
+}
 
 /* tape strips */
 .tape {
-    position: absolute;
-    top: -10px;
-    width: 58px;
-    height: 20px;
-    background-color: var(--color-tos-tape);
-    border-left: 1px dashed rgba(255, 255, 255, 0.4);
-    border-right: 1px dashed rgba(255, 255, 255, 0.4);
-    box-shadow: 0 1px 3px var(--color-shadow);
+  position: absolute;
+  top: -10px;
+  width: 58px;
+  height: 20px;
+  background-color: var(--color-tos-tape);
+  border-left: 1px dashed rgba(255, 255, 255, 0.4);
+  border-right: 1px dashed rgba(255, 255, 255, 0.4);
+  box-shadow: 0 1px 3px var(--color-shadow);
 }
 
 .tape-left {
-    left: 12px;
-    transform: rotate(-8deg);
+  left: 12px;
+  transform: rotate(-8deg);
 }
 
 .tape-right {
-    right: 12px;
-    transform: rotate(6deg);
+  right: 12px;
+  transform: rotate(6deg);
 }
 
 .note-name {
-    margin: 0;
-    font-size: 21px;
-    font-weight: 700;
-    line-height: 1.2;
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .note-tag {
-    align-self: flex-start;
-    padding: 1px 10px;
-    border-radius: 999px;
-    border: 1px dashed currentColor;
-    font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
-    font-size: 12px;
-    opacity: 0.85;
+  align-self: flex-start;
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 1px dashed currentColor;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  opacity: 0.85;
 }
 
 .note-stats {
-    list-style: none;
-    margin: auto 0 0;
-    padding: 8px 0 0;
-    border-top: 1px dashed currentColor;
-    font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
-    font-size: 12.5px;
-    opacity: 0.9;
+  list-style: none;
+  margin: auto 0 0;
+  padding: 8px 0 0;
+  border-top: 1px dashed currentColor;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  font-size: 12.5px;
+  opacity: 0.9;
 }
 
 .note-stats li i {
-    font-style: normal;
-    margin-right: 4px;
+  font-style: normal;
+  margin-right: 4px;
 }
 
 .note-doodle {
-    position: absolute;
-    right: 10px;
-    top: 26px;
-    font-size: 20px;
-    opacity: 0.7;
-    transform: rotate(12deg);
+  position: absolute;
+  right: 10px;
+  top: 26px;
+  font-size: 20px;
+  opacity: 0.7;
+  transform: rotate(12deg);
 }
 
 .empty-note {
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: 24px 0;
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 24px 0;
 }
 
 /* ===== reduced motion ===== */
 @media (prefers-reduced-motion: reduce) {
-    .sticky-note {
-        transition: none;
-    }
+  .sticky-note {
+    transition: none;
+  }
 
-    .sticky-note:hover {
-        transform: rotate(var(--tilt, 0deg));
-    }
+  .sticky-note:hover {
+    transform: rotate(var(--tilt, 0deg));
+  }
 }
 </style>

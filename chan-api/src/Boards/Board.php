@@ -9,6 +9,8 @@ use PK\Boards\Board\PublicFlag;
 #[OA\Schema(schema: 'Board')]
 class Board implements \JsonSerializable
 {
+    public const DEFAULT_ICON = '📋';
+
     public static function draft(string $tag, string $name): self
     {
         return new self(
@@ -17,7 +19,8 @@ class Board implements \JsonSerializable
             $name,
             0,
             0,
-            PublicFlag::yes
+            PublicFlag::yes,
+            self::DEFAULT_ICON
         );
     }
 
@@ -29,7 +32,8 @@ class Board implements \JsonSerializable
      *     name: string,
      *     threads_count?: int,
      *     new_posts_count?: int,
-     *     is_public?: 'yes'|'no'
+     *     is_public?: 'yes'|'no',
+     *     icon?: string
      * } $state
      */
     public static function fromArray(array $state): self
@@ -47,7 +51,8 @@ class Board implements \JsonSerializable
             $state['name'],
             $state['threads_count'] ?? 0,
             $state['new_posts_count'] ?? 0,
-            PublicFlag::fromString($state['is_public'] ?? PublicFlag::yes->name)
+            PublicFlag::fromString($state['is_public'] ?? PublicFlag::yes->name),
+            $state['icon'] ?? self::DEFAULT_ICON
         );
     }
 
@@ -58,7 +63,8 @@ class Board implements \JsonSerializable
      *     name: string,
      *     threads_count: positive-int,
      *     new_posts_count: positive-int,
-     *     is_public: bool
+     *     is_public: bool,
+     *     icon: string
      * }
      */
     public function jsonSerialize(): array
@@ -73,7 +79,8 @@ class Board implements \JsonSerializable
      *     name: string,
      *     threads_count: positive-int,
      *     new_posts_count: positive-int,
-     *     is_public: 'yes'|'no'
+     *     is_public: 'yes'|'no',
+     *     icon: string
      * }
      */
     public function toArray(): array
@@ -84,7 +91,8 @@ class Board implements \JsonSerializable
             'name'            => $this->name,
             'threads_count'   => $this->threads_count,
             'new_posts_count' => $this->new_posts_count,
-            'is_public'       => $this->is_public->name
+            'is_public'       => $this->is_public->name,
+            'icon'            => $this->icon
         ];
     }
 
@@ -100,7 +108,9 @@ class Board implements \JsonSerializable
         #[OA\Property(description: 'Количество постов за сутки')]
         public int $new_posts_count,
         #[OA\Property(description: 'Доска публичная?', type: 'boolean')]
-        public PublicFlag $is_public
+        public PublicFlag $is_public,
+        #[OA\Property(description: 'Иконка доски', example: self::DEFAULT_ICON)]
+        public string $icon = self::DEFAULT_ICON
     ) {
     }
 }

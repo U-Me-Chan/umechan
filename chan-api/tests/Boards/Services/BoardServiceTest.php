@@ -51,6 +51,7 @@ final class BoardServiceTest extends TestCase
                             'board' => [
                                 'id'              => 1,
                                 'is_public'       => true,
+                                'icon'            => Board::DEFAULT_ICON,
                                 'name'            => 'Random',
                                 'tag'             => 'rnd',
                                 'new_posts_count' => 0,
@@ -89,6 +90,7 @@ final class BoardServiceTest extends TestCase
                             'board' => [
                                 'id'              => 1,
                                 'is_public'       => true,
+                                'icon'            => Board::DEFAULT_ICON,
                                 'name'            => 'Bred',
                                 'tag'             => 'b',
                                 'new_posts_count' => 0,
@@ -118,6 +120,7 @@ final class BoardServiceTest extends TestCase
                         'board' => [
                             'id'              => 1,
                             'is_public'       => true,
+                                'icon'            => Board::DEFAULT_ICON,
                             'name'            => 'test',
                             'tag'             => 'test',
                             'new_posts_count' => 3,
@@ -152,6 +155,7 @@ final class BoardServiceTest extends TestCase
                             'board' => [
                                 'id'              => 1,
                                 'is_public'       => true,
+                                'icon'            => Board::DEFAULT_ICON,
                                 'name'            => 'test',
                                 'tag'             => 'test',
                                 'new_posts_count' => 1,
