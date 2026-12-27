@@ -1,43 +1,21 @@
 <template>
-  <div class="radio-phone">
-    <audio class="radio-default-player" ref="audioPlayer" preload="none" :src="streamUrl">
-      Ваш браузер не поддерживает возможность воспроизведения аудио. Попробуйте слушать внешним
-      плеером.
-      <a :href="m3uUrl">Плейлист для внешнего плеера</a>
-    </audio>
+  <RadioFrame ref="frame" :screen-active="isPlaying" @volume-change="changeVolume">
+    <template #screen>
+      <audio class="radio-default-player" ref="audioPlayer" preload="none" :src="streamUrl">
+        Ваш браузер не поддерживает возможность воспроизведения аудио. Попробуйте слушать внешним
+        плеером.
+        <a :href="m3uUrl">Плейлист для внешнего плеера</a>
+      </audio>
 
-    <!-- Верхняя часть телефона: камера и динамик -->
-    <div class="radio-phone-top">
-      <span class="radio-phone-camera"></span>
-      <span class="radio-phone-speaker"></span>
-    </div>
-
-    <!-- "Экран" с названием трека -->
-    <div class="radio-screen" v-bind:class="{ 'radio-track-tittle-active': isPlaying }">
       <marquee hspace="15px" direction="rigth" scrollamount="4">
         {{ title }}
         <span v-if="isPlaying">
           {{ formatDuration(duration) }}
         </span>
       </marquee>
-    </div>
+    </template>
 
-    <!-- "Громкая связь": ползунок громкости -->
-    <div class="radio-volume-wrap">
-      <span class="radio-volume-icon">🔈</span>
-      <input
-        class="radio-volume-slider"
-        type="range"
-        min="0"
-        ref="volumeSlider"
-        max="100"
-        v-model="volume"
-        @change="changeVolume(volume)"
-      />
-    </div>
-
-    <!-- Кнопки в стиле клавиш телефона -->
-    <div class="radio-buttons-wrap">
+    <template #controls>
       <b-tooltip
         label="Пауза/Воспроизведение"
         class="radio-button-play"
@@ -53,24 +31,20 @@
       <b-tooltip label="Минус треку">
         <a class="radio-button-estimate" href="#" @click="downvoteTrack">❌</a>
       </b-tooltip>
-    </div>
-  </div>
+    </template>
+  </RadioFrame>
 </template>
 
 <script>
 import axios from 'axios'
 import { formatDuration } from '../../utils/duration_formatter'
+import RadioFrame from '../RadioFrame.vue'
 
 const config = require('../../../config')
 
 export default {
   name: 'Radio',
-  props: {
-    initialVolume: {
-      type: String,
-      default: '20'
-    }
-  },
+  components: { RadioFrame },
   data: function () {
     return {
       title: 'Включите воспроизведение для обновления информации',
@@ -79,7 +53,8 @@ export default {
       m3uUrl: `${config.icecast_url}/stream.m3u`,
       isPlaying: false,
       metadataInterval: null,
-      volume: this.initialVolume,
+      // Текущий уровень громкости (0–100); хранится общим значением в PhoneLayout
+      volume: 20,
       track_id: 0,
       estimate: 0,
       duration: 1
@@ -150,20 +125,18 @@ export default {
       this.isPlaying = !this.isPlaying
     },
     changeVolume: function (value) {
-      this.$refs.audioPlayer.volume = value / 100
+      // Значение громкости уже сохранено в PhoneLayout (общее для Radio и MediaPlayer),
+      // здесь только применяем его к аудио-плееру
       this.volume = value
-      this.saveVolume(value)
+
+      if (this.$refs.audioPlayer) {
+        this.$refs.audioPlayer.volume = value / 100
+      }
     },
     init: function () {
-      this.changeVolume(this.getVolume())
-    },
-    getVolume: function () {
-      const volume = localStorage.getItem('radio-volume')
-
-      return volume === 'undefined' || volume === null ? this.initialVolume : volume
-    },
-    saveVolume: function (value) {
-      localStorage.setItem('radio-volume', value)
+      // PhoneLayout отдаёт сохранённый уровень громкости через volume-change,
+      // но это происходит до montажа Radio — применяем значение сами
+      this.changeVolume(this.$refs.frame.getVolume())
     }
   },
   mounted: function () {
@@ -177,86 +150,7 @@ export default {
 </script>
 
 <style scoped>
-/* ===== Корпус телефона ===== */
-.radio-phone {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 10px;
-  padding: 14px 12px 10px;
-  background-color: var(--color-surface);
-  border: 2px solid var(--color-tos-card-border);
-  border-radius: 28px;
-  box-shadow: 0 6px 16px var(--color-shadow), inset 0 1px 0 var(--color-tos-shine);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.radio-phone:hover {
-  border-color: var(--color-tos-card-hover-border);
-}
-
-/* ===== Верхняя грань: камера + динамик ===== */
-.radio-phone-top {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-}
-
-.radio-phone-camera {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--color-text-secondary);
-  box-shadow: inset 0 0 2px #000, 0 0 3px var(--color-radio-shadow);
-}
-
-.radio-phone-speaker {
-  width: 46px;
-  height: 5px;
-  border-radius: 999px;
-  background-color: var(--color-input-border);
-  box-shadow: inset 0 1px 2px var(--color-shadow);
-}
-
-/* ===== "Экран" с названием трека ===== */
-.radio-screen {
-  display: flex;
-  justify-content: space-around;
-  align-items: center;
-  background-color: var(--color-radio-title-bg);
-  color: var(--color-text-secondary);
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
-  font-size: 14px;
-  padding: 8px 5px;
-  height: 38px;
-  border: 2px solid var(--color-tos-card-border);
-  border-radius: 12px;
-  box-shadow: inset 0 2px 6px var(--color-radio-shadow);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.radio-screen:hover {
-  border-color: var(--color-tos-card-hover-border);
-}
-
-.radio-screen marquee {
-  margin-left: 0;
-  margin-right: 0;
-}
-
-.radio-track-tittle-active {
-  box-shadow: inset 2px 1px 2px 1px var(--color-radio-shadow), 0 0 8px var(--color-radio-shadow);
-}
-
 /* ===== Кнопки-клавиши ===== */
-.radio-buttons-wrap {
-  display: flex;
-  justify-content: space-around;
-  align-items: center;
-}
-
 .radio-button-play,
 .radio-button-estimate {
   cursor: pointer;
@@ -292,70 +186,9 @@ export default {
   box-shadow: inset 1px 1px 3px 1px var(--color-radio-shadow), 0 0 6px var(--color-radio-shadow);
 }
 
-/* ===== Громкость ===== */
-.radio-volume-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.radio-volume-icon {
-  font-size: 14px;
-  color: var(--color-text-secondary);
-}
-
-.radio-volume-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  background-color: var(--color-progress-bg);
-  outline: none;
-  cursor: pointer;
-}
-
-.radio-volume-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background-color: var(--color-accent);
-  border: 2px solid var(--color-surface-secondary);
-  box-shadow: 0 1px 4px var(--color-shadow);
-  transition: transform 0.15s ease;
-}
-
-.radio-volume-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
-}
-
-.radio-volume-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background-color: var(--color-accent);
-  border: 2px solid var(--color-surface-secondary);
-  box-shadow: 0 1px 4px var(--color-shadow);
-}
-
-.radio-volume-slider::-moz-range-track {
-  height: 6px;
-  border-radius: 999px;
-  background-color: var(--color-progress-bg);
-}
-
-.radio-default-player {
-  display: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .radio-phone,
-  .radio-screen,
   .radio-button-play,
-  .radio-button-estimate,
-  .radio-volume-slider::-webkit-slider-thumb {
+  .radio-button-estimate {
     transition: none;
   }
 }

@@ -1,100 +1,93 @@
 <template>
-  <div class="file-viewer">
-    <div v-if="isEmptyFilesList" class="media-card">
-      <div class="media-screen media-empty">
+  <MediaFrame ref="frame" @volume-change="changeVolume">
+    <template #screen>
+      <div v-if="isEmptyFilesList" class="media-screen media-empty">
         <span class="empty-title">— НЕТ СИГНАЛА —</span>
         <p class="empty-hint">Вставьте кассету… то есть файлы.</p>
       </div>
-    </div>
 
-    <template v-else>
-      <!-- Карточка плеера -->
-      <div class="media-card">
-        <div class="card-top">
-          <span class="brand-label">UMECHAN&trade; FILES</span>
-          <span class="model-label">VC-2000 STEREO HI-FI</span>
+      <div v-else-if="currentFile" class="media-screen file-container">
+        <img
+          v-if="currentFile.type === 'image'"
+          ref="imagePlayer"
+          crossorigin="anonymous"
+          :src="currentFile.link"
+          alt="Файл"
+          class="file-image"
+          @load="onImageLoad"
+          @error="onFileError"
+        />
+
+        <video
+          v-else-if="currentFile.type === 'video'"
+          crossorigin="anonymous"
+          :src="currentFile.link"
+          class="file-video"
+          controls
+          :autoplay="!isAutoPlayDisabled"
+          @ended="onVideoEnd"
+          @error="onFileError"
+          ref="videoPlayer"
+        >
+          Ваш браузер не поддерживает видео тег
+        </video>
+
+        <div v-if="isLoading && currentFile.type === 'image'" class="loading">ЗАГРУЗКА...</div>
+
+        <!-- Индикаторы поверх экрана -->
+        <div class="osd osd-play">&#9654; PLAY</div>
+        <div class="osd osd-counter">
+          SP {{ String(currentIndex + 1).padStart(3, '0') }}:{{
+            String(files.length).padStart(3, '0')
+          }}
         </div>
+      </div>
+    </template>
 
-        <!-- Экран -->
-        <div class="media-screen file-container" v-if="currentFile">
-          <img
-            v-if="currentFile.type === 'image'"
-            :src="currentFile.link"
-            alt="Файл"
-            class="file-image"
-            @load="onImageLoad"
-            @error="onFileError"
-          />
+    <template #controls>
+      <!-- Панель управления -->
+      <div class="navigation">
+        <button
+          @click="onStartList"
+          :disabled="currentIndex <= 0"
+          class="nav-btn"
+          title="В начало кассеты"
+        >
+          |&#9664;&#9664;
+        </button>
+        <button @click="prevFile" :disabled="currentIndex <= 0" class="nav-btn" title="Назад">
+          &#9664;&#9664;
+        </button>
 
-          <video
-            v-else-if="currentFile.type === 'video'"
-            :src="currentFile.link"
-            class="file-video"
-            controls
-            :autoplay="!isAutoPlayDisabled"
-            @ended="onVideoEnd"
-            @error="onFileError"
-            @volumechange="onVolumeChange"
-            ref="videoPlayer"
-          >
-            Ваш браузер не поддерживает видео тег
-          </video>
+        <span class="file-info">
+          {{ String(currentIndex + 1).padStart(2, '0') }}/{{
+            String(files.length).padStart(2, '0')
+          }}
+        </span>
 
-          <div v-if="isLoading && currentFile.type === 'image'" class="loading">ЗАГРУЗКА...</div>
+        <button
+          @click="nextFile"
+          :disabled="currentIndex >= files.length - 1"
+          class="nav-btn"
+          title="Вперёд"
+        >
+          &#9654;&#9654;
+        </button>
+        <button
+          @click="onEndList"
+          :disabled="currentIndex >= files.length - 1"
+          class="nav-btn"
+          title="В конец кассеты"
+        >
+          &#9654;&#9654;|
+        </button>
+      </div>
 
-          <!-- Индикаторы поверх экрана -->
-          <div class="osd osd-play">&#9654; PLAY</div>
-          <div class="osd osd-counter">
-            SP {{ String(currentIndex + 1).padStart(3, '0') }}:{{
-              String(files.length).padStart(3, '0')
-            }}
-          </div>
-        </div>
-
-        <!-- Панель управления -->
-        <div class="navigation">
-          <button
-            @click="onStartList"
-            :disabled="currentIndex <= 0"
-            class="nav-btn"
-            title="В начало кассеты"
-          >
-            |&#9664;&#9664;
-          </button>
-          <button @click="prevFile" :disabled="currentIndex <= 0" class="nav-btn" title="Назад">
-            &#9664;&#9664;
-          </button>
-
-          <span class="file-info">
-            {{ String(currentIndex + 1).padStart(2, '0') }}/{{
-              String(files.length).padStart(2, '0')
-            }}
-          </span>
-
-          <button
-            @click="nextFile"
-            :disabled="currentIndex >= files.length - 1"
-            class="nav-btn"
-            title="Вперёд"
-          >
-            &#9654;&#9654;
-          </button>
-          <button
-            @click="onEndList"
-            :disabled="currentIndex >= files.length - 1"
-            class="nav-btn"
-            title="В конец кассеты"
-          >
-            &#9654;&#9654;|
-          </button>
-        </div>
-
-        <!-- Индикатор положения ленты -->
-        <div v-if="currentFile && currentFile.type === 'image'" class="tape-counter">
-          <span class="counter-label">ПРОГРЕСС</span>
-          <div class="progress-bar">
-            <div class="progress-fill" :style="{ width: progress + '%' }"></div>
-          </div>
+      <!-- Индикатор положения ленты -->
+      <div v-if="currentFile && currentFile.type === 'image'" class="tape-counter">
+        <span class="counter-label">ПРОГРЕСС</span>
+        <div class="progress-bar">
+          <div class="progress-fill" :style="{ width: progress + '%' }"></div>
         </div>
       </div>
 
@@ -104,16 +97,18 @@
         <button @click="reverseFileList" class="nav-btn mode-key">REVERSE</button>
       </div>
     </template>
-  </div>
+  </MediaFrame>
 </template>
 
 <script>
 import axios from 'axios'
+import MediaFrame from './MediaFrame.vue'
 
 const config = require('../../config')
 
 export default {
   name: 'MediaPlayer',
+  components: { MediaFrame },
   props: {
     // Список файлов вида [{ type: 'image' | 'video', link }] для рендера в модальном окне.
     // Если не передан — файлы загружаются по id из маршрута (режим страницы).
@@ -133,8 +128,7 @@ export default {
       progress: 0,
       timer: null,
       videoTimer: null,
-      files: [],
-      currentVideoVolume: 0.2
+      files: []
     }
   },
   computed: {
@@ -166,10 +160,8 @@ export default {
       .catch(() => {})
   },
   mounted: function () {
-    if (this.files.length > 0) {
-      this.startTimer()
-      this.restoreVolume()
-    }
+    // MediaFrame хранит общий уровень громкости (Radio + MediaPlayer)
+    this.restoreVolume()
   },
   beforeDestroy() {
     this.clearTimers()
@@ -181,8 +173,16 @@ export default {
         this.clearTimers()
         if (this.files.length > 0) {
           this.startTimer()
-          this.restoreVolume()
         }
+        this.restoreVolume()
+
+        // Если currentIndex не изменился (например, startFileIndex = 0),
+        // его watcher не сработает — запускаем ambilight для видео сами
+        this.$nextTick(() => {
+          if (this.currentFile?.type === 'video') {
+            this.startVideoAmbilight()
+          }
+        })
       },
       deep: true
     },
@@ -190,6 +190,12 @@ export default {
       handler() {
         this.$nextTick(() => {
           this.restoreVolume()
+          this.resetAmbilight()
+
+          // Для видео цвет краёв кадра меняется — сэмплируем периодически
+          if (this.currentFile?.type === 'video') {
+            this.startVideoAmbilight()
+          }
         })
       }
     }
@@ -227,6 +233,9 @@ export default {
       this.isLoading = false
       this.clearTimers()
       this.startTimer()
+
+      // Картинка статична — цвет краёв достаточно Measure один раз
+      this.updateAmbilight()
     },
     onVideoEnd() {
       if (this.isAutoPlayDisabled) {
@@ -237,6 +246,7 @@ export default {
     },
     onFileError() {
       this.clearTimers()
+      this.resetAmbilight()
 
       if (this.isAutoPlayDisabled) {
         return
@@ -270,29 +280,111 @@ export default {
     reverseFileList() {
       this.files.reverse()
     },
-    onVolumeChange() {
+    changeVolume(value) {
+      // Общий уровень громкости хранится в MediaFrame/PhoneLayout,
+      // здесь только применяем его к видео-плееру
       if (this.$refs.videoPlayer && this.currentFile?.type === 'video') {
-        const volume = this.$refs.videoPlayer.volume
-        const key = `video_volume`
-        localStorage.setItem(key, volume.toString())
-        this.currentVideoVolume = volume
+        this.$refs.videoPlayer.volume = value / 100
       }
     },
     restoreVolume() {
       if (this.currentFile && this.currentFile.type === 'video' && this.$refs.videoPlayer) {
-        const key = `video_volume`
-        const savedVolume = localStorage.getItem(key)
+        const volume = this.$refs.frame.getVolume() / 100
 
-        if (savedVolume !== null) {
-          const volume = parseFloat(savedVolume)
-          if (volume >= 0 && volume <= 1) {
-            this.$refs.videoPlayer.volume = volume
-            this.currentVideoVolume = volume
+        this.$refs.videoPlayer.volume = volume
+      }
+    },
+
+    // ===== Ambilight: подсветка экрана цветом краёв медиа-контента =====
+    getAmbilightCanvas() {
+      if (!this.ambilightCanvas) {
+        this.ambilightCanvas = document.createElement('canvas')
+        this.ambilightCanvas.width = 16
+        this.ambilightCanvas.height = 16
+      }
+
+      return this.ambilightCanvas
+    },
+    updateAmbilight() {
+      const mediaEl =
+        this.currentFile?.type === 'image' ? this.$refs.imagePlayer : this.$refs.videoPlayer
+
+      if (!mediaEl) {
+        return
+      }
+
+      // Видео ещё не готово к кадрированию — пропускаем тик
+      if (mediaEl.tagName === 'VIDEO' && mediaEl.readyState < 2) {
+        return
+      }
+
+      if (mediaEl.tagName === 'IMG' && !mediaEl.complete) {
+        return
+      }
+
+      const canvas = this.getAmbilightCanvas()
+      const ctx = canvas.getContext('2d')
+
+      try {
+        ctx.drawImage(mediaEl, 0, 0, canvas.width, canvas.height)
+
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+
+        // Усредняем только приграничные пиксели (рамка 2px)
+        let r = 0
+        let g = 0
+        let b = 0
+        let count = 0
+
+        for (let y = 0; y < canvas.height; y++) {
+          for (let x = 0; x < canvas.width; x++) {
+            const isBorder = x < 2 || x >= canvas.width - 2 || y < 2 || y >= canvas.height - 2
+
+            if (!isBorder) {
+              continue
+            }
+
+            const i = (y * canvas.width + x) * 4
+
+            r += pixels[i]
+            g += pixels[i + 1]
+            b += pixels[i + 2]
+            count++
           }
-        } else {
-          this.$refs.videoPlayer.volume = 0.2
-          this.currentVideoVolume = 0.2
         }
+
+        if (count === 0) {
+          return
+        }
+
+        // Немного Brighten, чтобы свечение было заметно на тёмных кадрах
+        const brighten = function (v) {
+          return Math.min(255, Math.round((v / count) * 1.8))
+        }
+
+        this.$el.style.setProperty(
+          '--phone-screen-glow',
+          `rgba(${brighten(r)}, ${brighten(g)}, ${brighten(b)}, 0.9)`
+        )
+      } catch (error) {
+        // Тainted canvas (cross-origin контент) или кадр недоступен —
+        // молча пропускаем, свечение останется прежним
+      }
+    },
+    resetAmbilight() {
+      this.$el.style.setProperty('--phone-screen-glow', 'transparent')
+    },
+    // Для видео — периодический сэмплинг (400мс): дёшево —
+    // canvas 16×16, один drawImage + один getImageData за тик
+    startVideoAmbilight() {
+      this.stopVideoAmbilight()
+
+      this.videoTimer = setInterval(() => this.updateAmbilight(), 400)
+    },
+    stopVideoAmbilight() {
+      if (this.videoTimer) {
+        clearInterval(this.videoTimer)
+        this.videoTimer = null
       }
     }
   }
@@ -300,73 +392,13 @@ export default {
 </script>
 
 <style scoped>
-/* ===== Карточка плеера (плоский стиль, как у Radio.vue) ===== */
-.file-viewer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px;
-  margin: 0 auto;
-}
-
-.media-card {
-  width: 100%;
-  max-width: 960px;
-  background-color: var(--color-surface);
-  border: 2px solid var(--color-tos-card-border);
-  border-radius: 28px;
-  padding: 14px 18px 18px;
-  box-shadow: 0 6px 16px var(--color-shadow), inset 0 1px 0 var(--color-tos-shine);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.media-card:hover {
-  border-color: var(--color-tos-card-hover-border);
-}
-
-.card-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 6px 10px;
-  border-bottom: 1px solid var(--color-border);
-  margin-bottom: 14px;
-}
-
-.brand-label {
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: 0.2em;
-  color: var(--color-tos-terminal);
-}
-
-.model-label {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
-  font-size: 10px;
-  letter-spacing: 0.25em;
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-}
-
 /* ===== Экран ===== */
 .media-screen {
   position: relative;
   overflow: hidden;
   background-color: #000;
-  border: 2px solid var(--color-tos-card-border);
   border-radius: 16px;
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.media-screen:hover {
-  border-color: var(--color-tos-card-hover-border);
-}
-
-.file-container {
   width: 100%;
-  text-align: center;
-  margin-bottom: 20px;
 }
 
 .media-empty {
@@ -390,6 +422,10 @@ export default {
   color: var(--color-text-secondary);
   font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
   font-size: 13px;
+}
+
+.file-container {
+  text-align: center;
 }
 
 /* Для мелких картинок и видео растягиваем просмотр максимально:
@@ -457,7 +493,6 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 
@@ -543,20 +578,11 @@ export default {
 .mode-panel {
   display: flex;
   gap: 14px;
-  margin-top: 16px;
 }
 
 .mode-key {
   border-radius: 999px;
   font-size: 12px !important;
   letter-spacing: 0.25em !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .media-card,
-  .media-screen,
-  .nav-btn {
-    transition: none;
-  }
 }
 </style>
