@@ -91,7 +91,6 @@ export default {
   margin-bottom: 10px;
   padding: 14px 12px 10px;
   background-color: var(--color-surface);
-  border: 2px solid var(--color-tos-card-border);
   border-radius: 28px;
   box-shadow: 0 6px 16px var(--color-shadow), inset 0 1px 0 var(--color-tos-shine);
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
@@ -137,7 +136,6 @@ export default {
   font-size: 14px;
   padding: 8px 5px;
   min-height: 38px;
-  border: 2px solid var(--color-tos-card-border);
   border-radius: 12px;
   box-shadow: inset 0 2px 6px var(--color-radio-shadow),
     /* ambilight: свечение экрана цветом краёв медиа-контента */ 0 0 48px

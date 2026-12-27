@@ -88,6 +88,17 @@
   --color-diary-tab-b: #ece2ff;
   --color-diary-tab-c: #ddf1ff;
   --color-diary-badge-bg: #ffffff;
+
+  /* ===== Radio widget: album card (light) ===== */
+  --color-radio-cover-bg-a: #ffe9f4;
+  --color-radio-cover-bg-b: #efe6ff;
+  --color-radio-cover-bg-c: #e3f6ff;
+  --color-radio-cover-border: #f6a8cd;
+  --color-radio-cover-disc: #b9a7ff;
+  --color-radio-star: #ff6fae;
+  --color-radio-star-empty: #f3c6dd;
+  --color-radio-badge-bg: #ffffff;
+  --color-radio-badge-border: #f6a8cd;
 }
 
 /* ===== Dark Theme ===== */
@@ -178,6 +189,17 @@
   --color-diary-tab-b: #463a5e;
   --color-diary-tab-c: #2f4a5c;
   --color-diary-badge-bg: rgba(255, 255, 255, 0.12);
+
+  /* ===== Radio widget: album card (dark) ===== */
+  --color-radio-cover-bg-a: #4a2438;
+  --color-radio-cover-bg-b: #3d3157;
+  --color-radio-cover-bg-c: #24405a;
+  --color-radio-cover-border: rgba(255, 120, 180, 0.35);
+  --color-radio-cover-disc: #6a5a9e;
+  --color-radio-star: #ff7fb8;
+  --color-radio-star-empty: #5d3b4c;
+  --color-radio-badge-bg: rgba(255, 255, 255, 0.1);
+  --color-radio-badge-border: rgba(255, 120, 180, 0.3);
 }
 
 /* ===== Apply theme variables to elements ===== */
@@ -269,7 +291,6 @@ td {
 
 .radio-track-title {
   background-color: var(--color-radio-title-bg);
-  border: 1px solid var(--color-radio-title-border);
 }
 
 .radio-track-tittle-active {
