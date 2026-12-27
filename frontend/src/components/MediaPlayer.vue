@@ -108,8 +108,9 @@
 </template>
 
 <script>
+import axios from 'axios'
+
 const config = require('../../config')
-const axios = require('axios')
 
 export default {
   name: 'MediaPlayer',
