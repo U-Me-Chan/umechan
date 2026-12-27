@@ -11,7 +11,7 @@
       <!-- Карточка плеера -->
       <div class="media-card">
         <div class="card-top">
-          <span class="brand-label">UMECHAN&trade; VIDEO</span>
+          <span class="brand-label">UMECHAN&trade; FILES</span>
           <span class="model-label">VC-2000 STEREO HI-FI</span>
         </div>
 
@@ -392,10 +392,14 @@ export default {
   font-size: 13px;
 }
 
+/* Для мелких картинок и видео растягиваем просмотр максимально:
+   ширина — вся область экрана, пропорции сторон сохраняются,
+   высота ограничена 72vh */
 .file-image {
   display: block;
   margin: 0 auto;
-  max-width: 100%;
+  width: 100%;
+  height: auto;
   max-height: 72vh;
   object-fit: contain;
 }
@@ -404,9 +408,9 @@ export default {
   display: block;
   margin: 0 auto;
   width: 100%;
-  max-width: 100%;
-  max-height: 72vh;
   height: auto;
+  max-height: 72vh;
+  object-fit: contain;
 }
 
 /* Индикаторы поверх экрана */
