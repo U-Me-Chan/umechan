@@ -58,9 +58,10 @@
 </template>
 
 <script>
-const axios = require('axios')
-const config = require('../../../config')
+import axios from 'axios'
 import { formatDuration } from '../../utils/duration_formatter'
+
+const config = require('../../../config')
 
 export default {
   name: 'Radio',
