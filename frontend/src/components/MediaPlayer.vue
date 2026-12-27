@@ -31,7 +31,7 @@
             :src="currentFile.link"
             class="file-video"
             controls
-            autoplay
+            :autoplay="!isAutoPlayDisabled"
             @ended="onVideoEnd"
             @error="onFileError"
             @volumechange="onVolumeChange"
@@ -143,6 +143,12 @@ export default {
     },
     isEmptyFilesList() {
       return this.files.length === 0
+    },
+    // Файл открыт по клику из поста (передан postFiles) — не автозапускать
+    // и не переходить автоматически на следующий файл.
+    // В режиме списка (файлы подгружаются из API) автовоспроизведение включено.
+    isAutoPlayDisabled() {
+      return Array.isArray(this.postFiles) && this.postFiles.length > 0
     }
   },
   created: function () {
@@ -192,6 +198,11 @@ export default {
     startTimer() {
       this.clearTimers()
 
+      // Открыт из поста — без автоперехода по картинкам
+      if (this.isAutoPlayDisabled) {
+        return
+      }
+
       if (this.currentFile && this.currentFile.type === 'image') {
         this.progress = 0
         this.timer = setInterval(() => {
@@ -218,10 +229,19 @@ export default {
       this.startTimer()
     },
     onVideoEnd() {
+      if (this.isAutoPlayDisabled) {
+        return
+      }
+
       this.nextFile()
     },
     onFileError() {
       this.clearTimers()
+
+      if (this.isAutoPlayDisabled) {
+        return
+      }
+
       this.nextFile()
     },
     prevFile() {
