@@ -58,7 +58,7 @@ import Message from './Post/Message.vue'
 import Meta from './Post/Meta.vue'
 import Media from './Post/Media.vue'
 import ReplyMap from './Post/ReplyMap.vue'
-import MediaPlayer from '../pages/MediaPlayer.vue'
+import MediaPlayer from './MediaPlayer.vue'
 import { replyLinkPreview } from '../mixins/reply_link_preview'
 
 export default {

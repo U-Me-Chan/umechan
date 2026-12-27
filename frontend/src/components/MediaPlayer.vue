@@ -112,7 +112,7 @@ const config = require('../../config')
 const axios = require('axios')
 
 export default {
-  name: 'FileViewer',
+  name: 'MediaPlayer',
   props: {
     // Список файлов вида [{ type: 'image' | 'video', link }] для рендера в модальном окне.
     // Если не передан — файлы загружаются по id из маршрута (режим страницы).

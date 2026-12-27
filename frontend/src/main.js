@@ -87,7 +87,7 @@ const routes = [
   },
   {
     path: '/thread/:id/player',
-    component: () => import('./pages/MediaPlayer.vue')
+    component: () => import('./components/MediaPlayer.vue')
   },
   {
     path: '*',
