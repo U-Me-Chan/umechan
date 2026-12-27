@@ -1,5 +1,5 @@
 <template>
-  <div class="thread" ref="thread-top" id="thread-top">
+  <div class="thread" v-if="post" ref="thread-top" id="thread-top">
     <h3 class="y2k-terminal thread-title">/{{ post.board.tag }}/:{{ post.subject ?? '...' }}</h3>
 
     <Thread
