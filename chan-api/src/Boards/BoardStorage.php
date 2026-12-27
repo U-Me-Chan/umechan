@@ -94,7 +94,7 @@ class BoardStorage
 
         $board->threads_count = $threads_count;
 
-        $this->save($board);
+        $this->db->update('boards', ['threads_count' => $threads_count], ['id' => $board->id]);
     }
 
     public function updateNewPostsCount(Board $board): void
@@ -117,6 +117,6 @@ class BoardStorage
 
         $board->new_posts_count = $new_posts_count;
 
-        $this->save($board);
+        $this->db->update('boards', ['new_posts_count' => $new_posts_count], ['id' => $board->id]);
     }
 }

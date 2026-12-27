@@ -70,6 +70,7 @@ class Post implements \JsonSerializable
      *         id: int,
      *         tag: string,
      *         name: string,
+     *         icon?: string,
      *         new_posts_count: int,
      *         threads_count: int,
      *         is_public: TFlag

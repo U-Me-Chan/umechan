@@ -79,6 +79,7 @@ class PostStorage
                     'boards.id(board_id)',
                     'boards.tag',
                     'boards.name',
+                    'boards.icon',
                     'boards.threads_count',
                     'boards.new_posts_count',
                     'boards.is_public'
@@ -184,6 +185,7 @@ class PostStorage
                     'boards.id(board_id)',
                     'boards.tag',
                     'boards.name',
+                    'boards.icon',
                     'boards.threads_count',
                     'boards.new_posts_count',
                     'boards.is_public'
