@@ -98,7 +98,7 @@ class FilesTest extends TestCase
                 $this->assertMatchesRegularExpression('/^[0-9a-z]+\.jpeg$/', $name);
                 $this->assertEquals(strlen($content), $size);
                 $this->assertEquals(hash('sha256', $content), $hash);
-                $this->assertEquals(['image'], $tags);
+                $this->assertEquals(['type:image'], $tags);
             });
 
         try {
@@ -125,11 +125,11 @@ class FilesTest extends TestCase
             ->method('addTagLink')
             ->with('1q2w.jpeg', 'user:катя');
 
-        $this->file_meta_repository->method('getTags')->willReturn(['image', 'user:катя']);
+        $this->file_meta_repository->method('getTags')->willReturn(['type:image', 'user:катя']);
 
         $tags = $this->files_service->addUserTag('1q2w.jpeg', 'катя');
 
-        $this->assertEquals(['image', 'user:катя'], $tags);
+        $this->assertEquals(['type:image', 'user:катя'], $tags);
     }
 
     public function testAddUserTagWithEmptyContent(): void
@@ -153,11 +153,11 @@ class FilesTest extends TestCase
             ->method('addTagLink')
             ->with('1q2w.jpeg', 'user:катя');
 
-        $this->file_meta_repository->method('getTags')->willReturn(['image', 'user:катя']);
+        $this->file_meta_repository->method('getTags')->willReturn(['type:image', 'user:катя']);
 
         $tags = $this->files_service->addUserTag('1q2w.jpeg', 'user:  катя  ');
 
-        $this->assertEquals(['image', 'user:катя'], $tags);
+        $this->assertEquals(['type:image', 'user:катя'], $tags);
     }
 
     public function testAddUserTagOnFileWithoutMeta(): void
@@ -175,11 +175,11 @@ class FilesTest extends TestCase
             ->method('removeTagLink')
             ->with('1q2w.jpeg', 'user:катя');
 
-        $this->file_meta_repository->method('getTags')->willReturn(['image']);
+        $this->file_meta_repository->method('getTags')->willReturn(['type:image']);
 
         $tags = $this->files_service->removeUserTag('1q2w.jpeg', 'user:катя');
 
-        $this->assertEquals(['image'], $tags);
+        $this->assertEquals(['type:image'], $tags);
     }
 
     public function testRemoveTagWithoutPrefixTargetsUserNamespace(): void
@@ -189,11 +189,61 @@ class FilesTest extends TestCase
             ->method('removeTagLink')
             ->with('1q2w.jpeg', 'user:image');
 
-        $this->file_meta_repository->method('getTags')->willReturn(['image']);
+        $this->file_meta_repository->method('getTags')->willReturn(['type:image']);
 
         $tags = $this->files_service->removeUserTag('1q2w.jpeg', 'image');
 
-        $this->assertEquals(['image'], $tags);
+        $this->assertEquals(['type:image'], $tags);
+    }
+
+    public function testTagFileFromPostAppliesPostBoardAndRatingTags(): void
+    {
+        $linked = [];
+
+        $this->file_meta_repository->expects($this->exactly(3))
+            ->method('addTagLink')
+            ->willReturnCallback(function (string $name, string $tag) use (&$linked): void {
+                $this->assertSame('1q2w.jpeg', $name);
+
+                $linked[] = $tag;
+            });
+
+        // Непубличная доска — nsfw
+        $this->files_service->tagFileFromPost('1q2w.jpeg', 1234567890123456, 'gdn', false);
+
+        $this->assertSame(['post:1234567890123456', 'board:gdn', 'rating:nsfw'], $linked);
+    }
+
+    public function testTagFileFromPostWithPublicBoardAddsSfwRating(): void
+    {
+        $linked = [];
+
+        $this->file_meta_repository->method('addTagLink')
+            ->willReturnCallback(function (string $name, string $tag) use (&$linked): void {
+                $linked[] = $tag;
+            });
+
+        $this->files_service->tagFileFromPost('1q2w.jpeg', 42, 'rnd', true);
+
+        $this->assertContains('rating:sfw', $linked);
+    }
+
+    public function testTagFileFromPostWithInvalidBoardTag(): void
+    {
+        $this->file_meta_repository->expects($this->exactly(0))->method('addTagLink');
+
+        $this->expectException(InvalidTag::class);
+
+        $this->files_service->tagFileFromPost('1q2w.jpeg', 42, 'катя', false);
+    }
+
+    public function testTagFileFromPostWithNegativePostId(): void
+    {
+        $this->file_meta_repository->expects($this->exactly(0))->method('addTagLink');
+
+        $this->expectException(InvalidTag::class);
+
+        $this->files_service->tagFileFromPost('1q2w.jpeg', -1, 'gdn', false);
     }
 
     public function testBackfillSkipsExistingMeta(): void
@@ -226,7 +276,7 @@ class FilesTest extends TestCase
                     '1q2w3e4r.jpeg',
                     strlen($content),
                     hash('sha256', $content),
-                    ['video']
+                    ['type:video']
                 );
 
             $file = new File(

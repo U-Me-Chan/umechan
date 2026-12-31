@@ -5,6 +5,7 @@ namespace IH\Services;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile as ReceivedFile;
 use IH\Enums\Filetype;
+use IH\Enums\Rating;
 use IH\Exceptions\FileNotUploaded;
 use IH\Exceptions\FileUnsupportedMimetype;
 use IH\Exceptions\InvalidTag;
@@ -18,6 +19,12 @@ class Files
 {
     private const USER_TAG_PREFIX = 'user:';
     private const MAX_TAG_CONTENT_LENGTH = 255;
+
+    // Префиксы системных тегов — проставляются системой, через API пользователя недоступны
+    private const TYPE_TAG_PREFIX   = 'type:';
+    private const RATING_TAG_PREFIX = 'rating:';
+    private const BOARD_TAG_PREFIX  = 'board:';
+    private const POST_TAG_PREFIX   = 'post:';
 
     public function __construct(
         private FinfoMimetypeExtractor $finfo_mimetype_extractor,
@@ -75,7 +82,7 @@ class Files
         }
 
         // Системный тег — тип файла, задаётся системой при аплоаде
-        $this->file_meta_repository->saveMeta($filename, $size, $hash, [$mimetype->value]);
+        $this->file_meta_repository->saveMeta($filename, $size, $hash, [self::TYPE_TAG_PREFIX . $mimetype->value]);
 
         return new File(
             $filename,
@@ -118,6 +125,33 @@ class Files
     }
 
     /**
+     * Проставить файлу системные теги поста: пост, доска, рейтинг.
+     *
+     * Предназначена для CLI-команды и для события от chan-api — конверт события
+     * имеет вид {nodeSign, eventName, payload}, где payload содержит идентификатор
+     * поста, тег доски и признак публичности.
+     *
+     * @throws InvalidTag Если тег доски или идентификатор поста не соответствуют маске
+     */
+    public function tagFileFromPost(string $filename, int $post_id, string $board_tag, bool $is_public): void
+    {
+        if (!preg_match('/^[a-z0-9]{1,255}$/', $board_tag)) {
+            throw new InvalidTag();
+        }
+
+        if (!preg_match('/^[0-9]+$/', (string) $post_id)) {
+            throw new InvalidTag();
+        }
+
+        // Непубличная доска — nsfw, публичная — sfw
+        $rating = $is_public ? Rating::sfw : Rating::nsfw;
+
+        $this->file_meta_repository->addTagLink($filename, self::POST_TAG_PREFIX . $post_id);
+        $this->file_meta_repository->addTagLink($filename, self::BOARD_TAG_PREFIX . $board_tag);
+        $this->file_meta_repository->addTagLink($filename, self::RATING_TAG_PREFIX . $rating->value);
+    }
+
+    /**
      * Заполнить метаданные файла, если они ещё не записаны (для файлов,
      * загруженных до ввода метаданных).
      *
@@ -145,7 +179,7 @@ class Files
             throw new FileNotUploaded();
         }
 
-        $this->file_meta_repository->saveMeta($file->name, $size, $hash, [$mimetype->value]);
+        $this->file_meta_repository->saveMeta($file->name, $size, $hash, [self::TYPE_TAG_PREFIX . $mimetype->value]);
 
         return true;
     }

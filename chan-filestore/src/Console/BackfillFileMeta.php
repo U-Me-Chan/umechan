@@ -9,11 +9,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use IH\Services\Files;
 use IH\FileCollection;
+use IH\FileRepository;
 
 final class BackfillFileMeta extends Command
 {
     public function __construct(
-        private Files $files_service
+        private Files $files_service,
+        private FileRepository $file_repository
     ) {
         parent::__construct();
     }
@@ -22,7 +24,7 @@ final class BackfillFileMeta extends Command
     {
         $this
             ->setName('files:backfill-meta')
-            ->setDescription('Заполняет метаданные файлов (размер, хеш, системные теги), если они ещё не записаны');
+            ->setDescription('Заполняет метаданные файлов (размер, хеш, системные теги) и проставляет теги постов, досок и рейтингов');
     }
 
     public function execute(InputInterface $input, OutputInterface $output): int
@@ -48,6 +50,18 @@ final class BackfillFileMeta extends Command
                     $io->info("Файл {$file->name}: метаданные записаны");
                 } else {
                     $io->info("Файл {$file->name}: метаданные уже существуют");
+                }
+
+                // Системные теги поста: пост, доска, рейтинг (непубличная доска — nsfw)
+                foreach ($this->file_repository->findPostsForFile($file->name) as $post) {
+                    $this->files_service->tagFileFromPost(
+                        $file->name,
+                        (int) $post['id'],
+                        $post['tag'],
+                        $post['is_public'] === 'yes'
+                    );
+
+                    $io->info("Файл {$file->name}: применены теги поста #{$post['id']} с доски {$post['tag']}");
                 }
             } catch (\Throwable $e) {
                 ++$failed;

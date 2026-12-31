@@ -78,12 +78,12 @@ class FileRepositoryTest extends TestCase
                 '1q2w3e4r.jpeg' => [
                     'size' => 1024,
                     'hash' => str_repeat('a', 64),
-                    'tags' => ['image']
+                    'tags' => ['type:image']
                 ],
                 '1q2w3e4r.webm' => [
                     'size' => 2048,
                     'hash' => str_repeat('b', 64),
-                    'tags' => ['video', 'user:катя']
+                    'tags' => ['type:video', 'user:катя']
                 ],
             ]);
 
@@ -103,7 +103,7 @@ class FileRepositoryTest extends TestCase
                 $this->assertEquals([1], $file->post_ids);
                 $this->assertEquals(1024, $file->size);
                 $this->assertEquals(str_repeat('a', 64), $file->hash);
-                $this->assertEquals(['image'], $file->tags);
+                $this->assertEquals(['type:image'], $file->tags);
             } else if ($k == 1) {
                 $this->assertInstanceOf(File::class, $file);
                 $this->assertEquals('1q2w3e4r.webm', $file->name);
@@ -112,7 +112,7 @@ class FileRepositoryTest extends TestCase
                 $this->assertEquals([2], $file->post_ids);
                 $this->assertEquals(2048, $file->size);
                 $this->assertEquals(str_repeat('b', 64), $file->hash);
-                $this->assertEquals(['video', 'user:катя'], $file->tags);
+                $this->assertEquals(['type:video', 'user:катя'], $file->tags);
             } else if ($k == 2) {
                 $this->assertInstanceOf(File::class, $file);
                 $this->assertEquals('1q2w3e4r.mp4', $file->name);
@@ -131,5 +131,29 @@ class FileRepositoryTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         $this->file_repository->findMany(['limit' => 21]);
+    }
+
+    public function testFindPostsForFile(): void
+    {
+        $this->db->method('quote')->willReturn('1q2w.jpeg');
+
+        /** @var MockObject|\PDOStatement */
+        $stmt = $this->createMock(\PDOStatement::class);
+        $stmt->method('fetchAll')->willReturn([
+            ['id' => 1234567890123456, 'tag' => 'gdn', 'is_public' => 'yes'],
+            ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
+        ]);
+
+        $this->db->method('query')->willReturn($stmt);
+
+        $posts = $this->file_repository->findPostsForFile('1q2w.jpeg');
+
+        $this->assertSame(
+            [
+                ['id' => 1234567890123456, 'tag' => 'gdn', 'is_public' => 'yes'],
+                ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
+            ],
+            $posts
+        );
     }
 }

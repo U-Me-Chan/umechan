@@ -60,7 +60,7 @@ $files_service = new Files(
 
 if (PHP_SAPI == 'cli') {
     $app = new Application('ChanFilestore');
-    $app->addCommands([new RebuildThumbnails($files_service), new BackfillFileMeta($files_service)]);
+    $app->addCommands([new RebuildThumbnails($files_service), new BackfillFileMeta($files_service, $file_repo)]);
 
     exit($app->run());
 }
