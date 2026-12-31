@@ -105,10 +105,10 @@ class FileRepository
      */
     public function findPostsForFile(string $filename): array
     {
-        $query = sprintf(
-            'SELECT posts.id, boards.tag, boards.is_public FROM posts JOIN boards ON posts.board_id = boards.id WHERE posts.message LIKE CONCAT(\'%\', %s, \'%%\')',
-            $this->db->quote($filename)
-        );
+        // Не sprintf: в литеральных '%' коллизируют со спецификаторами формата
+        $query = 'SELECT posts.id, boards.tag, boards.is_public FROM posts '
+            . 'JOIN boards ON posts.board_id = boards.id '
+            . 'WHERE posts.message LIKE CONCAT(\'%\', ' . $this->db->quote($filename) . ', \'%\')';
 
         /** @var list<array{id: int|string, tag: string, is_public: string}> $posts */
         $posts = $this->db->query($query)->fetchAll($this->db->pdo::FETCH_ASSOC);

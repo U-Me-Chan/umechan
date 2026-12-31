@@ -135,7 +135,7 @@ class FileRepositoryTest extends TestCase
 
     public function testFindPostsForFile(): void
     {
-        $this->db->method('quote')->willReturn('1q2w.jpeg');
+        $this->db->method('quote')->willReturn("'1q2w.jpeg'");
 
         /** @var MockObject|\PDOStatement */
         $stmt = $this->createMock(\PDOStatement::class);
@@ -144,7 +144,12 @@ class FileRepositoryTest extends TestCase
             ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
         ]);
 
-        $this->db->method('query')->willReturn($stmt);
+        $this->db->method('query')->willReturnCallback(function (string $query) use ($stmt) {
+            // Проверяем, что имя файла попало в запрос (регрессия на sprintf с '%' в формате)
+            $this->assertStringContainsString("CONCAT('%', '1q2w.jpeg', '%')", $query);
+
+            return $stmt;
+        });
 
         $posts = $this->file_repository->findPostsForFile('1q2w.jpeg');
 
