@@ -4,6 +4,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use IH\Enums\Filetype;
+use IH\Exceptions\FileDuplicate;
 use IH\Exceptions\FileMetaNotFound;
 use IH\Exceptions\FileUnsupportedMimetype;
 use IH\Exceptions\InvalidTag;
@@ -69,23 +70,48 @@ class FilesTest extends TestCase
         $this->files_service->uploadFile($file);
     }
 
-    public function testUploadFileSavesMeta(): void
+    public function testUploadFileWithDuplicateHashIsRejected(): void
     {
         $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::image);
 
         /** @var MockObject|UploadedFile */
         $file = $this->createMock(UploadedFile::class);
         $file->method('getRealPath')->willReturn('/dev/null');
+
+        // Файл с таким содержимым уже есть в базе
+        $this->file_meta_repository->method('hasHash')->with(hash('sha256', ''))->willReturn(true);
+
+        // Отбито до переноса: на диск ничего не пишем, метаданные не сохраняем
+        $file->expects($this->never())->method('move');
+        $this->thumbnail_creator->expects($this->never())->method('execute');
+        $this->file_meta_repository->expects($this->never())->method('saveMeta');
+
+        $this->expectException(FileDuplicate::class);
+
+        $this->files_service->uploadFile($file);
+    }
+
+    public function testUploadFileSavesMeta(): void
+    {
+        $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::image);
+
+        /** @var MockObject|UploadedFile */
+        $file = $this->createMock(UploadedFile::class);
+
+        // Временный файл с содержимым: move() переносит именно его,
+        // поэтому хеш до и после переноса одинаковый
+        $content = 'test content';
+        $temp_path = tempnam(sys_get_temp_dir(), 'upload');
+        file_put_contents($temp_path, $content);
+
+        $file->method('getRealPath')->willReturn($temp_path);
         $file->method('getClientOriginalExtension')->willReturn('jpeg');
 
         $uploaded_path = null;
-        $content = 'test content';
 
-        $file->method('move')->willReturnCallback(function (string $dir, string $name) use (&$uploaded_path, $content) {
+        $file->method('move')->willReturnCallback(function (string $dir, string $name) use (&$uploaded_path, $temp_path): void {
             $uploaded_path = $dir . $name;
-            file_put_contents($uploaded_path, $content);
-
-            return null;
+            rename($temp_path, $uploaded_path);
         });
 
         $this->thumbnail_creator->method('execute')->willReturnCallback(
@@ -108,6 +134,10 @@ class FilesTest extends TestCase
         } finally {
             if ($uploaded_path !== null) {
                 unlink($uploaded_path);
+            }
+
+            if (is_file($temp_path)) {
+                unlink($temp_path);
             }
         }
     }

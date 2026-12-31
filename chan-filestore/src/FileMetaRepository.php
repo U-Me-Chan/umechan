@@ -28,6 +28,17 @@ class FileMetaRepository
     }
 
     /**
+     * Есть ли в базе файл с таким хешем содержимого (sha256)?
+     */
+    public function hasHash(string $hash): bool
+    {
+        /** @var array<int, int|string> $file_id */
+        $file_id = $this->db->select('files', 'id', ['hash' => $hash]);
+
+        return !empty($file_id);
+    }
+
+    /**
      * @param string[] $tags
      */
     public function saveMeta(string $name, int $size, string $hash, array $tags): void

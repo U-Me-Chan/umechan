@@ -46,6 +46,20 @@ class FileMetaRepositoryTest extends TestCase
         $this->repository = new FileMetaRepository($this->db);
     }
 
+    public function testHasHash(): void
+    {
+        $this->mockSelect([42]);
+
+        $this->assertTrue($this->repository->hasHash(str_repeat('a', 64)));
+    }
+
+    public function testHasHashReturnsFalseForUnknownHash(): void
+    {
+        $this->mockSelect([]);
+
+        $this->assertFalse($this->repository->hasHash(str_repeat('b', 64)));
+    }
+
     /**
      * @param mixed ...$results По одному результату на каждый вызов select
      */

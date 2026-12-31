@@ -9,6 +9,7 @@ use Rweb\IController;
 use IH\Http\Response;
 use IH\DTO\Error as DTOError;
 use IH\DTO\UploadedFile as DTOUploadedFile;
+use IH\Exceptions\FileDuplicate;
 use IH\Exceptions\FileUnsupportedMimetype;
 use IH\Exceptions\FileNotUploaded;
 use IH\Services\Files;
@@ -33,6 +34,8 @@ class UploadFile implements IController
             $file = $this->files->uploadFile($temp_file);
         } catch (FileUnsupportedMimetype) {
             return new Response(new DTOError('unsupported mimetype'), Response::HTTP_BAD_REQUEST);
+        } catch (FileDuplicate) {
+            return new Response(new DTOError('file already exists'), Response::HTTP_CONFLICT);
         } catch (FileNotUploaded) {
             return new Response(new DTOError('file not uploaded'), Response::HTTP_INTERNAL_SERVER_ERROR);
         } catch (Throwable $e) {

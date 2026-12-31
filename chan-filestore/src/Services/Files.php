@@ -6,6 +6,7 @@ use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile as ReceivedFile;
 use IH\Enums\Filetype;
 use IH\Enums\Rating;
+use IH\Exceptions\FileDuplicate;
 use IH\Exceptions\FileNotUploaded;
 use IH\Exceptions\FileUnsupportedMimetype;
 use IH\Exceptions\InvalidTag;
@@ -95,6 +96,18 @@ class Files
             throw new FileUnsupportedMimetype();
         }
 
+        // Дубликаты отбиваем до переноса файла: хеш считаем с временного
+        // файла, при совпадении с базой ничего не сохраняем на диск
+        $hash = hash_file('sha256', $file->getRealPath());
+
+        if ($hash === false) {
+            throw new FileNotUploaded();
+        }
+
+        if ($this->file_meta_repository->hasHash($hash)) {
+            throw new FileDuplicate();
+        }
+
         $extension = strtolower($file->getClientOriginalExtension());
         $name      = uniqid();
 
@@ -110,9 +123,9 @@ class Files
 
         $filepath = $this->files_dir . $filename;
         $size     = filesize($filepath);
-        $hash     = hash_file('sha256', $filepath);
 
-        if ($size === false || $hash === false) {
+        // Хеш уже посчитан до переноса — содержимое то же самое
+        if ($size === false) {
             throw new FileNotUploaded();
         }
 
