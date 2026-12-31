@@ -22,6 +22,9 @@
         :original="file.original"
         :thumbnail="file.thumbnail"
         :post-ids="file.post_ids"
+        :size="file.size"
+        :hash="file.hash"
+        :tags="file.tags"
       />
     </div>
 

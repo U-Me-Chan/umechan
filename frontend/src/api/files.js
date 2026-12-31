@@ -19,3 +19,11 @@ export const uploadFile = (uploadData) => {
 export const getSupportedMimetypes = () => {
   return axios.get(`${filestoreUrl}/mimetypes`)
 }
+
+export const addFileTag = (name, tag) => {
+  return axios.post(`${filestoreUrl}/files/${name}/tags`, { tag })
+}
+
+export const removeFileTag = (name, params) => {
+  return axios.delete(`${filestoreUrl}/files/${name}/tags`, params)
+}
