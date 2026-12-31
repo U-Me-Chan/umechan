@@ -12,7 +12,8 @@ class FileRepository
     public function __construct(
         private Medoo $db,
         private DirectoryIterator $directory_iterator,
-        private string $static_url
+        private string $static_url,
+        private FileMetaRepository $file_meta_repository
     ) {
     }
 
@@ -34,6 +35,9 @@ class FileRepository
 
         /** @var string[] */
         $files_names = array_map(fn(SplFileInfo $file) => $file->getBasename(), $files);
+
+        /** @var array<string, array{size: int, hash: string, tags: string[]}> $file_meta */
+        $file_meta = $this->file_meta_repository->findMetaForNames($files_names);
 
         // TODO: однажды весь этот CTE следует заменить хранением ссылок на посты в хранилище
         $cte_first_query = sprintf("WITH search_names AS( SELECT %s AS name ", $this->db->quote(array_shift($files_names)));
@@ -59,7 +63,7 @@ class FileRepository
 
         $result = $this->db->query($query)->fetchAll($this->db->pdo::FETCH_ASSOC);
 
-        $files = array_map(function (array $file_data) {
+        $files = array_map(function (array $file_data) use ($file_meta): File {
             $file_name = $file_data['file_name'];
 
             // TODO: однажды всё это должно переехать в какое-то хранилище
@@ -78,11 +82,16 @@ class FileRepository
 
             $post_ids = $file_data['post_ids'] === null ? [] : explode(',', $file_data['post_ids']);
 
+            $meta = $file_meta[$file_name] ?? null;
+
             return new File(
                 $file_name,
                 $original,
                 $thumbnail,
-                $post_ids
+                $post_ids,
+                $meta['size'] ?? null,
+                $meta['hash'] ?? null,
+                $meta['tags'] ?? []
             );
         }, $result);
 

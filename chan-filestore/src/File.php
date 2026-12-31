@@ -10,7 +10,10 @@ readonly class File implements JsonSerializable
         public string $name,
         public string $original,
         public string $thumbnail,
-        public array $post_ids = []
+        public array $post_ids = [],
+        public ?int $size = null,
+        public ?string $hash = null,
+        public array $tags = []
     ) {
     }
 

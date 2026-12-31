@@ -1,6 +1,7 @@
 <?php
 
 use IH\Console\RebuildThumbnails;
+use IH\Console\BackfillFileMeta;
 use Symfony\Component\Console\Application;
 use Medoo\Medoo;
 use Rweb\App;
@@ -9,8 +10,11 @@ use Symfony\Component\HttpFoundation\Request;
 use IH\Controllers\UploadFile;
 use IH\Controllers\GetFilelist;
 use IH\Controllers\DeleteFile;
+use IH\Controllers\AddFileTag;
+use IH\Controllers\RemoveFileTag;
 use IH\Controllers\GetSupportedMimetypes;
 use IH\FileRepository;
+use IH\FileMetaRepository;
 use IH\Services\Files;
 use IH\Services\MimetypeExtractors\FinfoMimetypeExtractor;
 use IH\Services\ThumbnailCreator;
@@ -41,19 +45,22 @@ $thumbnail_creator->register(new VideoThumbnailer($files_path));
 $finfo_mimetype_extractor = new FinfoMimetypeExtractor();
 $directory_iterator       = new DirectoryIterator($files_path . '[!{thumb,deleted}]*');
 
-$file_repo = new FileRepository($db, $directory_iterator, $_ENV['STATIC_URL']);
+$file_meta_repository = new FileMetaRepository($db);
+
+$file_repo = new FileRepository($db, $directory_iterator, $_ENV['STATIC_URL'], $file_meta_repository);
 
 $files_service = new Files(
     $finfo_mimetype_extractor,
     $thumbnail_creator,
     $file_repo,
+    $file_meta_repository,
     $_ENV['STATIC_URL'],
     $files_path
 );
 
 if (PHP_SAPI == 'cli') {
     $app = new Application('ChanFilestore');
-    $app->addCommands([new RebuildThumbnails($files_service)]);
+    $app->addCommands([new RebuildThumbnails($files_service), new BackfillFileMeta($files_service)]);
 
     exit($app->run());
 }
@@ -65,6 +72,8 @@ $r->addRoute('GET', '/filestore/mimetypes', new GetSupportedMimetypes());
 $r->addRoute('GET', '/filestore/files', new GetFilelist($files_service));
 $r->addRoute('POST', '/filestore', new UploadFile($files_service));
 $r->addRoute('DELETE', '/filestore/files/{id:[0-9a-z\.]+}', new DeleteFile($_ENV['ADMINISTRATOR_KEY'], $files_service));
+$r->addRoute('POST', '/filestore/files/{id:[0-9a-z\.]+}/tags', new AddFileTag($files_service));
+$r->addRoute('DELETE', '/filestore/files/{id:[0-9a-z\.]+}/tags', new RemoveFileTag($_ENV['ADMINISTRATOR_KEY'], $files_service));
 
 $app->addMiddleware($r);
 

@@ -7,17 +7,23 @@ use Symfony\Component\HttpFoundation\File\UploadedFile as ReceivedFile;
 use IH\Enums\Filetype;
 use IH\Exceptions\FileNotUploaded;
 use IH\Exceptions\FileUnsupportedMimetype;
+use IH\Exceptions\InvalidTag;
 use IH\File;
 use IH\FileCollection;
+use IH\FileMetaRepository;
 use IH\FileRepository;
 use IH\Services\MimetypeExtractors\FinfoMimetypeExtractor;
 
 class Files
 {
+    private const USER_TAG_PREFIX = 'user:';
+    private const MAX_TAG_CONTENT_LENGTH = 255;
+
     public function __construct(
         private FinfoMimetypeExtractor $finfo_mimetype_extractor,
         private ThumbnailCreator $thumbnail_creator,
         private FileRepository $file_repository,
+        private FileMetaRepository $file_meta_repository,
         private string $static_url,
         private string $files_dir
     ) {
@@ -60,6 +66,17 @@ class Files
 
         list($filename, $thumbname) = $this->thumbnail_creator->execute($mimetype, $filename);
 
+        $filepath = $this->files_dir . $filename;
+        $size     = filesize($filepath);
+        $hash     = hash_file('sha256', $filepath);
+
+        if ($size === false || $hash === false) {
+            throw new FileNotUploaded();
+        }
+
+        // Системный тег — тип файла, задаётся системой при аплоаде
+        $this->file_meta_repository->saveMeta($filename, $size, $hash, [$mimetype->value]);
+
         return new File(
             $filename,
             $this->static_url . '/' . $filename,
@@ -67,10 +84,88 @@ class Files
         );
     }
 
+    /**
+     * Добавить пользовательский тег к файлу.
+     *
+     * @return string[] Полный список тегов файла после операции
+     */
+    public function addUserTag(string $filename, string $tag): array
+    {
+        $tag = $this->normalizeUserTag($tag);
+
+        $this->file_meta_repository->addTagLink($filename, $tag);
+
+        return $this->file_meta_repository->getTags($filename);
+    }
+
+    /**
+     * Удалить пользовательский тег у файла.
+     *
+     * @return string[] Полный список тегов файла после операции
+     */
+    public function removeUserTag(string $filename, string $tag): array
+    {
+        $tag = $this->normalizeUserTag($tag);
+
+        $this->file_meta_repository->removeTagLink($filename, $tag);
+
+        return $this->file_meta_repository->getTags($filename);
+    }
+
+    /**
+     * Заполнить метаданные файла, если они ещё не записаны (для файлов,
+     * загруженных до ввода метаданных).
+     *
+     * @return bool Метаданные были записаны?
+     *
+     * @throws FileUnsupportedMimetype
+     */
+    public function backfillFileMeta(File $file): bool
+    {
+        if ($this->file_meta_repository->hasMeta($file->name)) {
+            return false;
+        }
+
+        $filepath = $this->files_dir . $file->name;
+        $mimetype = $this->finfo_mimetype_extractor->extract($filepath);
+
+        if ($mimetype == Filetype::unsupported) {
+            throw new FileUnsupportedMimetype();
+        }
+
+        $size = filesize($filepath);
+        $hash = hash_file('sha256', $filepath);
+
+        if ($size === false || $hash === false) {
+            throw new FileNotUploaded();
+        }
+
+        $this->file_meta_repository->saveMeta($file->name, $size, $hash, [$mimetype->value]);
+
+        return true;
+    }
+
     public function deleteFile(string $filename): void
     {
+        $this->file_meta_repository->deleteMeta($filename);
+
         $filepath  = $this->files_dir . $filename;
 
         $this->file_repository->deleteFile($filepath);
+    }
+
+    private function normalizeUserTag(string $tag): string
+    {
+        if (!str_starts_with($tag, self::USER_TAG_PREFIX)) {
+            throw new InvalidTag();
+        }
+
+        $content = trim(mb_substr($tag, mb_strlen(self::USER_TAG_PREFIX)));
+
+        if ($content === '' || mb_strlen($content) > self::MAX_TAG_CONTENT_LENGTH) {
+            throw new InvalidTag();
+        }
+
+        return self::USER_TAG_PREFIX . $content;
     }
 }

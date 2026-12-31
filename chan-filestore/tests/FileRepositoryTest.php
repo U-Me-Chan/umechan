@@ -2,6 +2,7 @@
 
 use IH\File;
 use IH\FileCollection;
+use IH\FileMetaRepository;
 use IH\FileRepository;
 use IH\Utils\DirectoryIterator;
 use Medoo\Medoo;
@@ -14,6 +15,7 @@ class FileRepositoryTest extends TestCase
 
     private MockObject|Medoo $db;
     private MockObject|DirectoryIterator $directory_iterator;
+    private MockObject|FileMetaRepository $file_meta_repository;
     private FileRepository $file_repository;
 
     public function setUp(): void
@@ -21,13 +23,20 @@ class FileRepositoryTest extends TestCase
         /** @var MockObject|Medoo */
         $this->db = $this->createMock(Medoo::class);
 
+        // Medoo::query(...)->fetchAll($this->db->pdo::FETCH_ASSOC) — на моке $pdo пуст, задаём заглушку
+        $this->db->pdo = $this->createMock(\PDO::class);
+
         /** @var MockObject|DirectoryIterator */
         $this->directory_iterator = $this->createMock(DirectoryIterator::class);
+
+        /** @var MockObject|FileMetaRepository */
+        $this->file_meta_repository = $this->createMock(FileMetaRepository::class);
 
         $this->file_repository = new FileRepository(
             $this->db,
             $this->directory_iterator,
-            self::STATIC_URL
+            self::STATIC_URL,
+            $this->file_meta_repository
         );
     }
 
@@ -38,19 +47,45 @@ class FileRepositoryTest extends TestCase
             $this->assertEquals(0, $offset);
             $this->assertEquals(20, $limit);
 
-            $file_jpeg = $this->createMock(SplFileInfo::class);
+            $file_jpeg = $this->createMock(\SplFileInfo::class);
             $file_jpeg->method('getBasename')->willReturn('1q2w3e4r.jpeg');
 
-            $file_webm = $this->createMock(SplFileInfo::class);
+            $file_webm = $this->createMock(\SplFileInfo::class);
             $file_webm->method('getBasename')->willReturn('1q2w3e4r.webm');
 
-            $file_mp4 = $this->createMock(SplFileInfo::class);
+            $file_mp4 = $this->createMock(\SplFileInfo::class);
             $file_mp4->method('getBasename')->willReturn('1q2w3e4r.mp4');
 
             return [$file_jpeg, $file_webm, $file_mp4];
         });
 
-        $this->db->method('select')->willReturn([1], [2], [3]);
+        $this->db->method('quote')->willReturnCallback(static fn(string $value): string => "'" . $value . "'");
+
+        /** @var MockObject|\PDOStatement */
+        $statement = $this->createMock(\PDOStatement::class);
+        $statement->method('fetchAll')->willReturn([
+            ['file_name' => '1q2w3e4r.jpeg', 'post_ids' => '1'],
+            ['file_name' => '1q2w3e4r.webm', 'post_ids' => '2'],
+            ['file_name' => '1q2w3e4r.mp4', 'post_ids' => null],
+        ]);
+
+        $this->db->method('query')->willReturn($statement);
+
+        $this->file_meta_repository->expects($this->once())
+            ->method('findMetaForNames')
+            ->with(['1q2w3e4r.jpeg', '1q2w3e4r.webm', '1q2w3e4r.mp4'])
+            ->willReturn([
+                '1q2w3e4r.jpeg' => [
+                    'size' => 1024,
+                    'hash' => str_repeat('a', 64),
+                    'tags' => ['image']
+                ],
+                '1q2w3e4r.webm' => [
+                    'size' => 2048,
+                    'hash' => str_repeat('b', 64),
+                    'tags' => ['video', 'user:катя']
+                ],
+            ]);
 
         $collection = $this->file_repository->findMany(['limit' => 20, 'offset' => 0]);
 
@@ -66,19 +101,35 @@ class FileRepositoryTest extends TestCase
                 $this->assertEquals(self::STATIC_URL . '/' . $file->name, $file->original);
                 $this->assertEquals(self::STATIC_URL . '/' . 'thumb.' . $file->name, $file->thumbnail);
                 $this->assertEquals([1], $file->post_ids);
+                $this->assertEquals(1024, $file->size);
+                $this->assertEquals(str_repeat('a', 64), $file->hash);
+                $this->assertEquals(['image'], $file->tags);
             } else if ($k == 1) {
                 $this->assertInstanceOf(File::class, $file);
                 $this->assertEquals('1q2w3e4r.webm', $file->name);
                 $this->assertEquals(self::STATIC_URL . '/' . $file->name, $file->original);
                 $this->assertEquals(self::STATIC_URL . '/' . 'thumb.' . $file->name . '.jpeg', $file->thumbnail);
                 $this->assertEquals([2], $file->post_ids);
+                $this->assertEquals(2048, $file->size);
+                $this->assertEquals(str_repeat('b', 64), $file->hash);
+                $this->assertEquals(['video', 'user:катя'], $file->tags);
             } else if ($k == 2) {
                 $this->assertInstanceOf(File::class, $file);
                 $this->assertEquals('1q2w3e4r.mp4', $file->name);
                 $this->assertEquals(self::STATIC_URL . '/' . $file->name, $file->original);
                 $this->assertEquals(self::STATIC_URL . '/' . 'thumb.' . $file->name . '.jpeg', $file->thumbnail);
-                $this->assertEquals([3], $file->post_ids);
+                $this->assertEquals([], $file->post_ids);
+                $this->assertNull($file->size);
+                $this->assertNull($file->hash);
+                $this->assertEquals([], $file->tags);
             }
         }
+    }
+
+    public function testFindManyWithLimitExceeding(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->file_repository->findMany(['limit' => 21]);
     }
 }

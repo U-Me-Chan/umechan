@@ -4,12 +4,16 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use IH\Enums\Filetype;
+use IH\Exceptions\FileMetaNotFound;
+use IH\Exceptions\FileUnsupportedMimetype;
+use IH\Exceptions\InvalidTag;
+use IH\File;
 use IH\FileCollection;
+use IH\FileMetaRepository;
 use IH\FileRepository;
 use IH\Services\Files;
 use IH\Services\MimetypeExtractors\FinfoMimetypeExtractor;
 use IH\Services\ThumbnailCreator;
-use IH\Exceptions\FileUnsupportedMimetype;
 
 class FilesTest extends TestCase
 {
@@ -18,6 +22,7 @@ class FilesTest extends TestCase
     private MockObject|FinfoMimetypeExtractor $finfo_mimetype_extractor;
     private MockObject|ThumbnailCreator $thumbnail_creator;
     private MockObject|FileRepository $file_repository;
+    private MockObject|FileMetaRepository $file_meta_repository;
 
     private Files $files_service;
 
@@ -32,12 +37,16 @@ class FilesTest extends TestCase
         /** @var MockObject|FileRepository */
         $this->file_repository = $this->createMock(FileRepository::class);
 
+        /** @var MockObject|FileMetaRepository */
+        $this->file_meta_repository = $this->createMock(FileMetaRepository::class);
+
         $this->files_service = new Files(
             $this->finfo_mimetype_extractor,
             $this->thumbnail_creator,
             $this->file_repository,
+            $this->file_meta_repository,
             self::STATIC_URL,
-            '/tmp'
+            '/tmp/'
         );
     }
 
@@ -58,5 +67,197 @@ class FilesTest extends TestCase
         $this->expectException(FileUnsupportedMimetype::class);
 
         $this->files_service->uploadFile($file);
+    }
+
+    public function testUploadFileSavesMeta(): void
+    {
+        $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::image);
+
+        /** @var MockObject|UploadedFile */
+        $file = $this->createMock(UploadedFile::class);
+        $file->method('getRealPath')->willReturn('/dev/null');
+        $file->method('getClientOriginalExtension')->willReturn('jpeg');
+
+        $uploaded_path = null;
+        $content = 'test content';
+
+        $file->method('move')->willReturnCallback(function (string $dir, string $name) use (&$uploaded_path, $content) {
+            $uploaded_path = $dir . $name;
+            file_put_contents($uploaded_path, $content);
+
+            return null;
+        });
+
+        $this->thumbnail_creator->method('execute')->willReturnCallback(
+            static fn(Filetype $mimetype, string $filename): array => [$filename, 'thumb.' . $filename]
+        );
+
+        $this->file_meta_repository->expects($this->once())
+            ->method('saveMeta')
+            ->willReturnCallback(function (string $name, int $size, string $hash, array $tags) use ($content) {
+                $this->assertMatchesRegularExpression('/^[0-9a-z]+\.jpeg$/', $name);
+                $this->assertEquals(strlen($content), $size);
+                $this->assertEquals(hash('sha256', $content), $hash);
+                $this->assertEquals(['image'], $tags);
+            });
+
+        try {
+            $file_result = $this->files_service->uploadFile($file);
+
+            $this->assertEquals(self::STATIC_URL . '/' . $file_result->name, $file_result->original);
+        } finally {
+            if ($uploaded_path !== null) {
+                unlink($uploaded_path);
+            }
+        }
+    }
+
+    public function testAddUserTagWithInvalidPrefix(): void
+    {
+        $this->expectException(InvalidTag::class);
+
+        $this->files_service->addUserTag('1q2w.jpeg', 'image');
+    }
+
+    public function testAddUserTagWithEmptyContent(): void
+    {
+        $this->expectException(InvalidTag::class);
+
+        $this->files_service->addUserTag('1q2w.jpeg', 'user:');
+    }
+
+    public function testAddUserTagWithTooLongContent(): void
+    {
+        $this->expectException(InvalidTag::class);
+
+        // 255 символов — лимит на содержимое, префикс не считается; 256 — уже перебор
+        $this->files_service->addUserTag('1q2w.jpeg', 'user:' . str_repeat('я', 256));
+    }
+
+    public function testAddUserTagNormalizesAndReturnsTags(): void
+    {
+        $this->file_meta_repository->expects($this->once())
+            ->method('addTagLink')
+            ->with('1q2w.jpeg', 'user:катя');
+
+        $this->file_meta_repository->method('getTags')->willReturn(['image', 'user:катя']);
+
+        $tags = $this->files_service->addUserTag('1q2w.jpeg', 'user:  катя  ');
+
+        $this->assertEquals(['image', 'user:катя'], $tags);
+    }
+
+    public function testAddUserTagOnFileWithoutMeta(): void
+    {
+        $this->file_meta_repository->method('addTagLink')->willThrowException(new FileMetaNotFound());
+
+        $this->expectException(FileMetaNotFound::class);
+
+        $this->files_service->addUserTag('1q2w.jpeg', 'user:катя');
+    }
+
+    public function testRemoveUserTag(): void
+    {
+        $this->file_meta_repository->expects($this->once())
+            ->method('removeTagLink')
+            ->with('1q2w.jpeg', 'user:катя');
+
+        $this->file_meta_repository->method('getTags')->willReturn(['image']);
+
+        $tags = $this->files_service->removeUserTag('1q2w.jpeg', 'user:катя');
+
+        $this->assertEquals(['image'], $tags);
+    }
+
+    public function testRemoveSystemTagIsRejected(): void
+    {
+        $this->file_meta_repository->expects($this->exactly(0))->method('removeTagLink');
+
+        $this->expectException(InvalidTag::class);
+
+        $this->files_service->removeUserTag('1q2w.jpeg', 'image');
+    }
+
+    public function testBackfillSkipsExistingMeta(): void
+    {
+        $this->file_meta_repository->method('hasMeta')->willReturn(true);
+        $this->file_meta_repository->expects($this->exactly(0))->method('saveMeta');
+
+        $file = new File(
+            '1q2w3e4r.jpeg',
+            self::STATIC_URL . '/1q2w3e4r.jpeg',
+            self::STATIC_URL . '/thumb.1q2w3e4r.jpeg'
+        );
+
+        $this->assertFalse($this->files_service->backfillFileMeta($file));
+    }
+
+    public function testBackfillWritesMeta(): void
+    {
+        $filepath = '/tmp/1q2w3e4r.jpeg';
+        $content = 'test content';
+        file_put_contents($filepath, $content);
+
+        try {
+            $this->file_meta_repository->method('hasMeta')->willReturn(false);
+            $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::video);
+
+            $this->file_meta_repository->expects($this->once())
+                ->method('saveMeta')
+                ->with(
+                    '1q2w3e4r.jpeg',
+                    strlen($content),
+                    hash('sha256', $content),
+                    ['video']
+                );
+
+            $file = new File(
+                '1q2w3e4r.jpeg',
+                self::STATIC_URL . '/1q2w3e4r.jpeg',
+                self::STATIC_URL . '/thumb.1q2w3e4r.jpeg'
+            );
+
+            $this->assertTrue($this->files_service->backfillFileMeta($file));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testBackfillUnsupportedFile(): void
+    {
+        $filepath = '/tmp/1q2w3e4r.jpeg';
+        file_put_contents($filepath, 'test content');
+
+        try {
+            $this->file_meta_repository->method('hasMeta')->willReturn(false);
+            $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::unsupported);
+
+            $this->file_meta_repository->expects($this->exactly(0))->method('saveMeta');
+
+            $file = new File(
+                '1q2w3e4r.jpeg',
+                self::STATIC_URL . '/1q2w3e4r.jpeg',
+                self::STATIC_URL . '/thumb.1q2w3e4r.jpeg'
+            );
+
+            $this->expectException(FileUnsupportedMimetype::class);
+
+            $this->files_service->backfillFileMeta($file);
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testDeleteFileRemovesMeta(): void
+    {
+        $this->file_meta_repository->expects($this->once())
+            ->method('deleteMeta')
+            ->with('1q2w3e4r.jpeg');
+
+        $this->file_repository->expects($this->once())
+            ->method('deleteFile')
+            ->with('/tmp/1q2w3e4r.jpeg');
+
+        $this->files_service->deleteFile('1q2w3e4r.jpeg');
     }
 }

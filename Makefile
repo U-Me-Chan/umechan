@@ -47,6 +47,8 @@ chan-unset-public-board:
 	docker exec umechan-api php index.php boards:unset-public $(tag)
 chan-rebuild-thumbnails:
 	docker exec umechan-filestore php index.php files:rebuild-thumbnails $(latest_number)
+chan-backfill-file-meta:
+	docker exec umechan-filestore php index.php files:backfill-meta
 
 chan-backup-filestore:
 	bash ./scripts/backup_filestore.sh
