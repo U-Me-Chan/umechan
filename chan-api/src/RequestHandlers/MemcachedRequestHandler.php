@@ -11,7 +11,7 @@ class MemcachedRequestHandler extends RequestHandler
 {
     private const ENTRY_KEY_PREFIX        = 'chan-api-cache:';
     private const CACHE_VERSION_KEY       = 'chan-api-cache-version-key:';
-    private const MUTATION_METHODS        = ['PATCH', 'PUT', 'POST'];
+    private const MUTATION_METHODS        = ['PATCH', 'PUT', 'POST', 'DELETE'];
     private const EXPIRATION_TIME_SECONDS = 60 * 5;
 
     public function __construct(

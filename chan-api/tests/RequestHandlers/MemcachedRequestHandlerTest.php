@@ -106,13 +106,34 @@ class MemcachedRequestHandlerTest extends TestCase
     }
 
     #[Test]
-    public function postAndDeleteRequestsDoNotInvalidateCaches(): void
+    public function deleteRequestInvalidatesCaches(): void
     {
-        // Инвалидация по PATCH/PUT; для остальных мутаций устаревание покрывается TTL (5 минут)
+        // Инвалидация по PATCH/PUT/DELETE; для GET устаревание покрывается TTL (5 минут)
+        $this->get('/api/v2/board/b');
+        $this->get('/api/v2/post/7');
+        $this->get('/api/v2/board/b'); // закешен
+        $this->get('/api/v2/post/7');  // закешен
+
+        $this->handler->handle(new Request(['REQUEST_METHOD' => 'DELETE', 'REQUEST_URI' => '/api/v2/post/7']));
+
+        foreach (['/api/v2/board/b', '/api/v2/post/7'] as $uri) {
+            $res = $this->get($uri);
+
+            // После удаления поста кеш пост-зависимых ответов сброшен
+            $this->assertNotContains(self::CACHE_HEADER, $res->getHeaders());
+        }
+    }
+
+    #[Test]
+    public function failedDeleteRequestDoesNotInvalidateCaches(): void
+    {
+        $this->successor->not_found_paths[] = '/api/v2/post/404';
+
         $this->get('/api/v2/board/b');
         $this->get('/api/v2/board/b'); // закешен
 
-        $this->handler->handle(new Request(['REQUEST_METHOD' => 'DELETE', 'REQUEST_URI' => '/api/v2/post/7']));
+        // DELETE с неуспешным ответом (404) контент не меняет — кеш остаётся валидным
+        $this->handler->handle(new Request(['REQUEST_METHOD' => 'DELETE', 'REQUEST_URI' => '/api/v2/post/404']));
 
         $res = $this->get('/api/v2/board/b');
 
