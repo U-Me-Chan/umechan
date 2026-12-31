@@ -5,6 +5,7 @@ namespace PK\Posts\Services;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use RuntimeException;
+use PK\Services\FileMetaStorage;
 use PK\Services\HookService;
 use PK\Utils\ApplicationHook;
 use PK\Boards\Services\BoardService;
@@ -49,7 +50,8 @@ class PostService
         private ChanEventBuilder $chan_event_builder,
         private FilestoreEventBuilder $filestore_event_builder,
         private PostRestorator $post_restorator,
-        private HookService $hook_service
+        private HookService $hook_service,
+        private FileMetaStorage $file_meta_storage
     ) {
     }
 
@@ -420,7 +422,43 @@ EOT;
             $result = array_merge($result, array_values($post->getMedia()));
         }
 
-        return $result;
+        return $this->enrichFilesWithMeta($result);
+    }
+
+    /**
+     * Дополнить список медиафайлов метаданными из базы (размер, хеш, теги).
+     *
+     * @param list<array<string, mixed>> $files
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function enrichFilesWithMeta(array $files): array
+    {
+        /** @var string[] $names */
+        $names = [];
+
+        foreach ($files as $file) {
+            $path = parse_url($file['link'], PHP_URL_PATH);
+
+            if (is_string($path) && $path !== '') {
+                $names[] = basename($path);
+            }
+        }
+
+        /** @var array<string, array{size: int, hash: string, tags: string[]}> $meta */
+        $meta = $this->file_meta_storage->findByNames(array_values(array_unique($names)));
+
+        foreach ($files as &$file) {
+            $path = parse_url($file['link'], PHP_URL_PATH);
+            $name = is_string($path) && $path !== '' ? basename($path) : '';
+            $file_meta = $meta[$name] ?? null;
+
+            $file['size'] = $file_meta['size'] ?? null;
+            $file['hash'] = $file_meta['hash'] ?? null;
+            $file['tags'] = $file_meta['tags'] ?? [];
+        }
+
+        return $files;
     }
 
     private function updateRepliesCountInThread(Post $thread): void

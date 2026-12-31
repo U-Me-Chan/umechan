@@ -17,8 +17,13 @@ use PK\Posts\Services\PostRestorator;
 use PK\Posts\Services\PostService;
 use PK\Posts\Exceptions\ThreadBlockedException;
 use PK\Posts\Exceptions\ThreadNotFoundException;
+use PK\Services\FileMetaStorage;
 use PK\Services\HookService;
 use PK\Utils\ApplicationHook;
+
+if (!defined('BASE_URL')) {
+    define('BASE_URL', 'https:\/\/scheoble.xyz');
+}
 
 final class PostServiceTest extends TestCase
 {
@@ -28,6 +33,7 @@ final class PostServiceTest extends TestCase
     private MockObject|MessageBroker $message_broker;
     private MockObject|PostRestorator $post_restorator;
     private MockObject|HookService $hook_service;
+    private MockObject|FileMetaStorage $file_meta_storage;
 
     private PostService $post_service;
 
@@ -75,6 +81,13 @@ final class PostServiceTest extends TestCase
          */
         $this->hook_service = $this->createMock(HookService::class);
 
+        /**
+         * @var MockObject|FileMetaStorage
+         *
+         * @phpstan-ignore varTag.noVariable
+         */
+        $this->file_meta_storage = $this->createMock(FileMetaStorage::class);
+
         $this->post_service = new PostService(
             $this->post_storage,
             $this->board_service,
@@ -83,7 +96,8 @@ final class PostServiceTest extends TestCase
             new ChanEventBuilder('foo'),
             new FilestoreEventBuilder('foo'),
             $this->post_restorator,
-            $this->hook_service
+            $this->hook_service,
+            $this->file_meta_storage
         );
     }
 
@@ -281,5 +295,70 @@ final class PostServiceTest extends TestCase
             });
 
         $this->post_service->createReplyOnThread(1, 'test', ['poster' => 'key']);
+    }
+
+    #[Test]
+    public function getThreadFiles(): void
+    {
+        $this->post_storage
+            ->expects($this->once())
+            ->method('findById')
+            ->willReturn(
+                Post::draft(
+                    Board::draft('rnd', 'Random'),
+                    null,
+                    '[![](' . 'https://scheoble.xyz' . '/files/thumb.1q2w3e4r.jpeg)]'
+                    . '(' . 'https://scheoble.xyz' . '/files/1q2w3e4r.jpeg)'
+                )
+            );
+
+        $this->file_meta_storage
+            ->expects($this->once())
+            ->method('findByNames')
+            ->with(['1q2w3e4r.jpeg'])
+            ->willReturn([
+                '1q2w3e4r.jpeg' => [
+                    'size' => 1024,
+                    'hash' => str_repeat('a', 64),
+                    'tags' => ['image']
+                ]
+            ]);
+
+        $files = $this->post_service->getThreadFiles(1);
+
+        $this->assertCount(1, $files);
+        $this->assertEquals('image', $files[0]['type']);
+        $this->assertEquals(1024, $files[0]['size']);
+        $this->assertEquals(str_repeat('a', 64), $files[0]['hash']);
+        $this->assertEquals(['image'], $files[0]['tags']);
+    }
+
+    #[Test]
+    public function getThreadFilesWithoutMeta(): void
+    {
+        $this->post_storage
+            ->expects($this->once())
+            ->method('findById')
+            ->willReturn(
+                Post::draft(
+                    Board::draft('rnd', 'Random'),
+                    null,
+                    '[![](' . 'https://scheoble.xyz' . '/files/thumb.1q2w3e4r.jpeg)]'
+                    . '(' . 'https://scheoble.xyz' . '/files/1q2w3e4r.jpeg)'
+                )
+            );
+
+        $this->file_meta_storage
+            ->expects($this->once())
+            ->method('findByNames')
+            ->with(['1q2w3e4r.jpeg'])
+            ->willReturn([]);
+
+        $files = $this->post_service->getThreadFiles(1);
+
+        $this->assertCount(1, $files);
+        $this->assertNull($files[0]['size']);
+        $this->assertNull($files[0]['hash']);
+        $this->assertEquals([], $files[0]['tags']);
     }
 }

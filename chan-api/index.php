@@ -44,6 +44,7 @@ use PK\Posts\Controllers\GetThreadFileList;
 use PK\Posts\Controllers\UpdatePost;
 use PK\Posts\Services\PostService;
 use PK\Posts\Services\PostRestorator;
+use PK\Services\FileMetaStorage;
 use PK\Services\HookService;
 
 require_once __DIR__ . "/vendor/autoload.php";
@@ -86,6 +87,7 @@ $filestore_event_builder = new FilestoreEventBuilder($config['node_sign']);
 $passport_storage = new PassportStorage($db);
 $board_storage    = new BoardStorage($db);
 $post_storage     = new PostStorage($db);
+$file_meta_storage = new FileMetaStorage($db);
 
 $board_service    = new BoardService($board_storage, $message_broker, $chan_event_builder);
 $passport_service = new PassportService($passport_storage, $message_broker, $chan_event_builder, $default_name);
@@ -98,7 +100,8 @@ $post_service     = new PostService(
     $chan_event_builder,
     $filestore_event_builder,
     $post_restorator,
-    $hook_service
+    $hook_service,
+    $file_meta_storage
 );
 
 if (PHP_SAPI == 'cli') {
