@@ -112,11 +112,24 @@ class FilesTest extends TestCase
         }
     }
 
-    public function testAddUserTagWithInvalidPrefix(): void
+    public function testAddUserTagWithWhitespaceContent(): void
     {
         $this->expectException(InvalidTag::class);
 
-        $this->files_service->addUserTag('1q2w.jpeg', 'image');
+        $this->files_service->addUserTag('1q2w.jpeg', '   ');
+    }
+
+    public function testAddUserTagWithoutPrefixAddsIt(): void
+    {
+        $this->file_meta_repository->expects($this->once())
+            ->method('addTagLink')
+            ->with('1q2w.jpeg', 'user:катя');
+
+        $this->file_meta_repository->method('getTags')->willReturn(['image', 'user:катя']);
+
+        $tags = $this->files_service->addUserTag('1q2w.jpeg', 'катя');
+
+        $this->assertEquals(['image', 'user:катя'], $tags);
     }
 
     public function testAddUserTagWithEmptyContent(): void
@@ -169,13 +182,18 @@ class FilesTest extends TestCase
         $this->assertEquals(['image'], $tags);
     }
 
-    public function testRemoveSystemTagIsRejected(): void
+    public function testRemoveTagWithoutPrefixTargetsUserNamespace(): void
     {
-        $this->file_meta_repository->expects($this->exactly(0))->method('removeTagLink');
+        // Системные теги через API недостижимы: любой тег уходит в user:-пространство
+        $this->file_meta_repository->expects($this->once())
+            ->method('removeTagLink')
+            ->with('1q2w.jpeg', 'user:image');
 
-        $this->expectException(InvalidTag::class);
+        $this->file_meta_repository->method('getTags')->willReturn(['image']);
 
-        $this->files_service->removeUserTag('1q2w.jpeg', 'image');
+        $tags = $this->files_service->removeUserTag('1q2w.jpeg', 'image');
+
+        $this->assertEquals(['image'], $tags);
     }
 
     public function testBackfillSkipsExistingMeta(): void

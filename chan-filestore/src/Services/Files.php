@@ -87,6 +87,8 @@ class Files
     /**
      * Добавить пользовательский тег к файлу.
      *
+     * Префикс user: проставляется автоматически — пользователь его не вводит.
+     *
      * @return string[] Полный список тегов файла после операции
      */
     public function addUserTag(string $filename, string $tag): array
@@ -100,6 +102,9 @@ class Files
 
     /**
      * Удалить пользовательский тег у файла.
+     *
+     * Префикс user: опционален: тег всегда обрабатывается в user:-пространстве,
+     * поэтому системные теги через API недостижимы.
      *
      * @return string[] Полный список тегов файла после операции
      */
@@ -154,13 +159,18 @@ class Files
         $this->file_repository->deleteFile($filepath);
     }
 
+    /**
+     * Нормализовать пользовательский тег: префикс user: опционален —
+     * всегда проставляется автоматически; содержимое ограничено 255 символами
+     * (префикс в лимит не входит).
+     */
     private function normalizeUserTag(string $tag): string
     {
-        if (!str_starts_with($tag, self::USER_TAG_PREFIX)) {
-            throw new InvalidTag();
+        if (str_starts_with($tag, self::USER_TAG_PREFIX)) {
+            $tag = mb_substr($tag, mb_strlen(self::USER_TAG_PREFIX));
         }
 
-        $content = trim(mb_substr($tag, mb_strlen(self::USER_TAG_PREFIX)));
+        $content = trim($tag);
 
         if ($content === '' || mb_strlen($content) > self::MAX_TAG_CONTENT_LENGTH) {
             throw new InvalidTag();
