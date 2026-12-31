@@ -6,24 +6,19 @@
   </div>
 </template>
 
-<script>
+<script setup>
+import { computed, useTemplateRef } from 'vue'
+
 import { parse } from '../../utils/post_parser'
 import ReplyMap from './ReplyMap.vue'
-import { replyLinkPreview } from '../../mixins/reply_link_preview'
+import { useReplyLinkPreview } from '../../composables/use_reply_link_preview'
 
-export default {
-  name: 'Message',
-  components: {
-    ReplyMap
-  },
-  mixins: [replyLinkPreview],
-  props: {
-    message: String
-  },
-  computed: {
-    formattedMessage: function () {
-      return parse(this.message)
-    }
-  }
-}
+const props = defineProps({
+  message: { type: String, default: null }
+})
+
+const replyMap = useTemplateRef('replyMap')
+const { hoveredPostId, onReplyLinkOver, onReplyLinkOut } = useReplyLinkPreview(replyMap)
+
+const formattedMessage = computed(() => parse(props.message))
 </script>

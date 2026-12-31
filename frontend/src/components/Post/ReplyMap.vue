@@ -12,8 +12,8 @@
     <!-- 🖼️ полное превью поста: мета, медиа, сообщение -->
     <Post
       v-else-if="post"
-      :is-preview="true"
       :id="Number(post.id)"
+      :is-preview="true"
       :poster="post.poster"
       :subject="post.subject"
       :datetime="post.datetime"
@@ -30,160 +30,157 @@
   </div>
 </template>
 
-<script>
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
+
 import { resolvePost, getReplyLinksFor } from '../../stores/post_registry'
+
+// ленивый импорт разрывает циклическую зависимость Post <-> ReplyMap
+const Post = defineAsyncComponent(() => import('../Post.vue'))
 
 const SHOW_DELAY = 350 // мс до показа, чтобы не мелькало при проходе мимо
 const HIDE_DELAY = 250 // мс на переход курсора в попап
 const WIDTH = 420
 const ESTIMATED_HEIGHT = 360
 
-export default {
-  name: 'ReplyMap',
-  components: {
-    // ленивый импорт разрывает циклическую зависимость Post <-> ReplyMap
-    Post: () => import('../Post.vue')
-  },
-  props: {
-    postId: Number
-  },
-  data: function () {
-    return {
-      visible: false,
-      state: 'idle', // idle | loading | ready | error
-      post: null,
-      loadedId: null,
-      anchorEl: null,
-      rect: null,
-      showTimer: null,
-      hideTimer: null
-    }
-  },
-  computed: {
-    // 💬 ссылки на ответивших посты — чтобы читать цепочку прямо в превью
-    replyLinks: function () {
-      return this.post ? getReplyLinksFor(this.post) : []
-    },
-    positionStyle: function () {
-      if (!this.rect) {
-        return {}
-      }
+const props = defineProps({
+  postId: { type: Number, default: null }
+})
 
-      const style = { width: WIDTH + 'px' }
-      const viewportWidth = window.innerWidth
-      const viewportHeight = window.innerHeight
+const visible = ref(false)
+const state = ref('idle') // idle | loading | ready | error
+const post = ref(null)
+const loadedId = ref(null)
+let anchorEl = null
+let rect = null
+let showTimer = null
+let hideTimer = null
 
-      // горизонталь: не вылезаем за правый край
-      let left = this.rect.left
+// 💬 ссылки на ответивших посты — чтобы читать цепочку прямо в превью
+const replyLinks = computed(() => (post.value ? getReplyLinksFor(post.value) : []))
 
-      if (left + WIDTH > viewportWidth - 8) {
-        left = Math.max(8, viewportWidth - WIDTH - 8)
-      }
+const mediaOf = (kind) => {
+  const media = post.value && post.value.media ? post.value.media : null
 
-      style.left = left + 'px'
+  return media && Array.isArray(media[kind]) ? media[kind] : []
+}
 
-      // вертикаль: снизу якоря, а если не влезает — сверху
-      const fitsBelow = this.rect.bottom + ESTIMATED_HEIGHT <= viewportHeight
-      const fitsAbove = this.rect.top > ESTIMATED_HEIGHT
+const positionStyle = computed(() => {
+  if (!rect) {
+    return {}
+  }
 
-      if (!fitsBelow && fitsAbove) {
-        style.bottom = viewportHeight - this.rect.top + 6 + 'px'
-      } else {
-        style.top = this.rect.bottom + 6 + 'px'
-      }
+  const style = { width: `${WIDTH}px` }
+  const viewportWidth = window.innerWidth
+  const viewportHeight = window.innerHeight
 
-      return style
-    }
-  },
-  methods: {
-    mediaOf: function (kind) {
-      const media = this.post && this.post.media ? this.post.media : null
+  // горизонталь: не вылезаем за правый край
+  let left = rect.left
 
-      return media && Array.isArray(media[kind]) ? media[kind] : []
-    },
-    show: function (anchorEl) {
-      if (!anchorEl) {
+  if (left + WIDTH > viewportWidth - 8) {
+    left = Math.max(8, viewportWidth - WIDTH - 8)
+  }
+
+  style.left = `${left}px`
+
+  // вертикаль: снизу якоря, а если не влезает — сверху
+  const fitsBelow = rect.bottom + ESTIMATED_HEIGHT <= viewportHeight
+  const fitsAbove = rect.top > ESTIMATED_HEIGHT
+
+  if (!fitsBelow && fitsAbove) {
+    style.bottom = `${viewportHeight - rect.top + 6}px`
+  } else {
+    style.top = `${rect.bottom + 6}px`
+  }
+
+  return style
+})
+
+const load = () => {
+  const id = Number(props.postId)
+
+  if (!id || (state.value === 'loading' && Number(loadedId.value) === id)) {
+    return
+  }
+
+  state.value = 'loading'
+
+  resolvePost(id).then(
+    (result) => {
+      if (Number(props.postId) !== id) {
         return
       }
 
-      this.cancelHide()
-      clearTimeout(this.showTimer)
-
-      this.anchorEl = anchorEl
-      this.rect = anchorEl.getBoundingClientRect()
-
-      // данные уже загружены для этого поста — показываем сразу
-      if (this.state === 'ready' && Number(this.loadedId) === Number(this.postId)) {
-        this.visible = true
-
+      post.value = result.post
+      loadedId.value = id
+      state.value = 'ready'
+    },
+    () => {
+      if (Number(props.postId) !== id) {
         return
       }
 
-      const self = this
-
-      this.showTimer = setTimeout(function () {
-        self.visible = true
-        self.load()
-      }, SHOW_DELAY)
-    },
-    load: function () {
-      const id = Number(this.postId)
-
-      if (!id || (this.state === 'loading' && Number(this.loadedId) === id)) {
-        return
-      }
-
-      this.state = 'loading'
-      const self = this
-
-      resolvePost(id).then(
-        function (result) {
-          if (Number(self.postId) !== id) {
-            return
-          }
-
-          self.post = result.post
-          self.loadedId = id
-          self.state = 'ready'
-        },
-        function () {
-          if (Number(self.postId) !== id) {
-            return
-          }
-
-          self.state = 'error'
-        }
-      )
-    },
-    scheduleHide: function () {
-      clearTimeout(this.showTimer)
-
-      const self = this
-
-      this.hideTimer = setTimeout(function () {
-        self.visible = false
-      }, HIDE_DELAY)
-    },
-    cancelHide: function () {
-      clearTimeout(this.hideTimer)
-    },
-    onScrollOrResize: function () {
-      if (this.anchorEl && this.visible) {
-        this.rect = this.anchorEl.getBoundingClientRect()
-      }
+      state.value = 'error'
     }
-  },
-  mounted: function () {
-    window.addEventListener('scroll', this.onScrollOrResize, true)
-    window.addEventListener('resize', this.onScrollOrResize)
-  },
-  beforeDestroy: function () {
-    clearTimeout(this.showTimer)
-    clearTimeout(this.hideTimer)
-    window.removeEventListener('scroll', this.onScrollOrResize, true)
-    window.removeEventListener('resize', this.onScrollOrResize)
+  )
+}
+
+const show = (anchorEl_) => {
+  if (!anchorEl_) {
+    return
+  }
+
+  cancelHide()
+  clearTimeout(showTimer)
+
+  anchorEl = anchorEl_
+  rect = anchorEl.getBoundingClientRect()
+
+  // данные уже загружены для этого поста — показываем сразу
+  if (state.value === 'ready' && Number(loadedId.value) === Number(props.postId)) {
+    visible.value = true
+
+    return
+  }
+
+  showTimer = setTimeout(() => {
+    visible.value = true
+    load()
+  }, SHOW_DELAY)
+}
+
+const scheduleHide = () => {
+  clearTimeout(showTimer)
+
+  hideTimer = setTimeout(() => {
+    visible.value = false
+  }, HIDE_DELAY)
+}
+
+const cancelHide = () => {
+  clearTimeout(hideTimer)
+}
+
+const onScrollOrResize = () => {
+  if (anchorEl && visible.value) {
+    rect = anchorEl.getBoundingClientRect()
   }
 }
+
+// родитель вызывает show/scheduleHide через template ref
+defineExpose({ show, scheduleHide })
+
+onMounted(() => {
+  window.addEventListener('scroll', onScrollOrResize, true)
+  window.addEventListener('resize', onScrollOrResize)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(showTimer)
+  clearTimeout(hideTimer)
+  window.removeEventListener('scroll', onScrollOrResize, true)
+  window.removeEventListener('resize', onScrollOrResize)
+})
 </script>
 
 <style scoped>

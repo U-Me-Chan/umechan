@@ -20,6 +20,7 @@
 
         <video
           v-else-if="currentFile.type === 'video'"
+          ref="videoPlayer"
           crossorigin="anonymous"
           :src="currentFile.link"
           class="file-video"
@@ -27,7 +28,6 @@
           :autoplay="!isAutoPlayDisabled"
           @ended="onVideoEnd"
           @error="onFileError"
-          ref="videoPlayer"
         >
           Ваш браузер не поддерживает видео тег
         </video>
@@ -48,14 +48,14 @@
       <!-- Панель управления -->
       <div class="navigation">
         <button
-          @click="onStartList"
           :disabled="currentIndex <= 0"
           class="nav-btn"
           title="В начало кассеты"
+          @click="onStartList"
         >
           |&#9664;&#9664;
         </button>
-        <button @click="prevFile" :disabled="currentIndex <= 0" class="nav-btn" title="Назад">
+        <button :disabled="currentIndex <= 0" class="nav-btn" title="Назад" @click="prevFile">
           &#9664;&#9664;
         </button>
 
@@ -66,18 +66,18 @@
         </span>
 
         <button
-          @click="nextFile"
           :disabled="currentIndex >= files.length - 1"
           class="nav-btn"
           title="Вперёд"
+          @click="nextFile"
         >
           &#9654;&#9654;
         </button>
         <button
-          @click="onEndList"
           :disabled="currentIndex >= files.length - 1"
           class="nav-btn"
           title="В конец кассеты"
+          @click="onEndList"
         >
           &#9654;&#9654;|
         </button>
@@ -93,302 +93,317 @@
 
       <!-- Режимы воспроизведения -->
       <div class="mode-panel">
-        <button @click="shuffleFilesList" class="nav-btn mode-key">SHUFFLE</button>
-        <button @click="reverseFileList" class="nav-btn mode-key">REVERSE</button>
+        <button class="nav-btn mode-key" @click="shuffleFilesList">SHUFFLE</button>
+        <button class="nav-btn mode-key" @click="reverseFileList">REVERSE</button>
       </div>
     </template>
   </MediaFrame>
 </template>
 
-<script>
+<script setup>
+import {
+  ref,
+  computed,
+  watch,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+  getCurrentInstance,
+  useTemplateRef
+} from 'vue'
 import axios from 'axios'
+import { useRoute } from 'vue-router'
+
 import MediaFrame from './MediaFrame.vue'
+import { chanUrl } from '../config'
 
-const config = require('../../config')
+const props = defineProps({
+  // Список файлов вида [{ type: 'image' | 'video', link }] для рендера в модальном окне.
+  // Если не передан — файлы загружаются по id из маршрута (режим страницы).
+  postFiles: {
+    type: Array,
+    default: null
+  },
+  startFileIndex: {
+    type: Number,
+    default: 0
+  }
+})
 
-export default {
-  name: 'MediaPlayer',
-  components: { MediaFrame },
-  props: {
-    // Список файлов вида [{ type: 'image' | 'video', link }] для рендера в модальном окне.
-    // Если не передан — файлы загружаются по id из маршрута (режим страницы).
-    postFiles: {
-      type: Array,
-      default: null
-    },
-    startFileIndex: {
-      type: Number,
-      default: 0
-    }
-  },
-  data() {
-    return {
-      currentIndex: 0,
-      isLoading: false,
-      progress: 0,
-      timer: null,
-      videoTimer: null,
-      files: []
-    }
-  },
-  computed: {
-    currentFile() {
-      return this.files[this.currentIndex] || null
-    },
-    isEmptyFilesList() {
-      return this.files.length === 0
-    },
-    // Файл открыт по клику из поста (передан postFiles) — не автозапускать
-    // и не переходить автоматически на следующий файл.
-    // В режиме списка (файлы подгружаются из API) автовоспроизведение включено.
-    isAutoPlayDisabled() {
-      return Array.isArray(this.postFiles) && this.postFiles.length > 0
-    }
-  },
-  created: function () {
-    if (this.postFiles && this.postFiles.length > 0) {
-      this.files = [...this.postFiles]
+const route = useRoute()
+const instance = getCurrentInstance()
 
+const frame = useTemplateRef('frame')
+const imagePlayer = useTemplateRef('imagePlayer')
+const videoPlayer = useTemplateRef('videoPlayer')
+
+const currentIndex = ref(0)
+const isLoading = ref(false)
+const progress = ref(0)
+const files = ref([])
+let timer = null
+let videoTimer = null
+let ambilightCanvas = null
+
+const currentFile = computed(() => files.value[currentIndex.value] || null)
+const isEmptyFilesList = computed(() => files.value.length === 0)
+// Файл открыт по клику из поста (передан postFiles) — не автозапускать
+// и не переходить автоматически на следующий файл.
+// В режиме списка (файлы подгружаются из API) автовоспроизведение включено.
+const isAutoPlayDisabled = computed(
+  () => Array.isArray(props.postFiles) && props.postFiles.length > 0
+)
+
+const getAmbilightCanvas = () => {
+  if (!ambilightCanvas) {
+    ambilightCanvas = document.createElement('canvas')
+    ambilightCanvas.width = 16
+    ambilightCanvas.height = 16
+  }
+
+  return ambilightCanvas
+}
+
+// ===== Ambilight: подсветка экрана цветом краёв медиа-контента =====
+const updateAmbilight = () => {
+  const mediaEl = currentFile.value?.type === 'image' ? imagePlayer.value : videoPlayer.value
+
+  if (!mediaEl) {
+    return
+  }
+
+  // Видео ещё не готово к кадрированию — пропускаем тик
+  if (mediaEl.tagName === 'VIDEO' && mediaEl.readyState < 2) {
+    return
+  }
+
+  if (mediaEl.tagName === 'IMG' && !mediaEl.complete) {
+    return
+  }
+
+  const canvas = getAmbilightCanvas()
+  const ctx = canvas.getContext('2d')
+
+  try {
+    ctx.drawImage(mediaEl, 0, 0, canvas.width, canvas.height)
+
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+
+    // Усредняем только приграничные пиксели (рамка 2px)
+    let r = 0
+    let g = 0
+    let b = 0
+    let count = 0
+
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const isBorder = x < 2 || x >= canvas.width - 2 || y < 2 || y >= canvas.height - 2
+
+        if (!isBorder) {
+          continue
+        }
+
+        const i = (y * canvas.width + x) * 4
+
+        r += pixels[i]
+        g += pixels[i + 1]
+        b += pixels[i + 2]
+        count++
+      }
+    }
+
+    if (count === 0) {
       return
     }
 
-    axios
-      .get(config.chan_url + '/v2/post/' + this.$route.params.id + '/files')
-      .then((response) => {
-        this.files = response.data.payload.files
-      })
-      .catch(() => {})
-  },
-  mounted: function () {
-    // MediaFrame хранит общий уровень громкости (Radio + MediaPlayer)
-    this.restoreVolume()
-  },
-  beforeDestroy() {
-    this.clearTimers()
-  },
-  watch: {
-    files: {
-      handler() {
-        this.currentIndex = Math.min(this.startFileIndex, Math.max(this.files.length - 1, 0))
-        this.clearTimers()
-        if (this.files.length > 0) {
-          this.startTimer()
-        }
-        this.restoreVolume()
+    // Немного Brighten, чтобы свечение было заметно на тёмных кадрах
+    const brighten = (v) => Math.min(255, Math.round((v / count) * 1.8))
 
-        // Если currentIndex не изменился (например, startFileIndex = 0),
-        // его watcher не сработает — запускаем ambilight для видео сами
-        this.$nextTick(() => {
-          if (this.currentFile?.type === 'video') {
-            this.startVideoAmbilight()
-          }
-        })
-      },
-      deep: true
-    },
-    currentIndex: {
-      handler() {
-        this.$nextTick(() => {
-          this.restoreVolume()
-          this.resetAmbilight()
-
-          // Для видео цвет краёв кадра меняется — сэмплируем периодически
-          if (this.currentFile?.type === 'video') {
-            this.startVideoAmbilight()
-          }
-        })
-      }
-    }
-  },
-  methods: {
-    startTimer() {
-      this.clearTimers()
-
-      // Открыт из поста — без автоперехода по картинкам
-      if (this.isAutoPlayDisabled) {
-        return
-      }
-
-      if (this.currentFile && this.currentFile.type === 'image') {
-        this.progress = 0
-        this.timer = setInterval(() => {
-          this.progress += 1
-          if (this.progress >= 100) {
-            this.nextFile()
-          }
-        }, 100)
-      }
-    },
-    clearTimers() {
-      if (this.timer) {
-        clearInterval(this.timer)
-        this.timer = null
-      }
-      if (this.videoTimer) {
-        clearInterval(this.videoTimer)
-        this.videoTimer = null
-      }
-    },
-    onImageLoad() {
-      this.isLoading = false
-      this.clearTimers()
-      this.startTimer()
-
-      // Картинка статична — цвет краёв достаточно Measure один раз
-      this.updateAmbilight()
-    },
-    onVideoEnd() {
-      if (this.isAutoPlayDisabled) {
-        return
-      }
-
-      this.nextFile()
-    },
-    onFileError() {
-      this.clearTimers()
-      this.resetAmbilight()
-
-      if (this.isAutoPlayDisabled) {
-        return
-      }
-
-      this.nextFile()
-    },
-    prevFile() {
-      if (this.currentIndex > 0) {
-        this.currentIndex--
-        this.clearTimers()
-        this.startTimer()
-      }
-    },
-    nextFile() {
-      if (this.currentIndex < this.files.length - 1) {
-        this.currentIndex++
-        this.clearTimers()
-        this.startTimer()
-      }
-    },
-    onEndList() {
-      this.currentIndex = this.files.length - 1
-    },
-    onStartList() {
-      this.currentIndex = 0
-    },
-    shuffleFilesList() {
-      this.files.sort(() => Math.random() - 0.5)
-    },
-    reverseFileList() {
-      this.files.reverse()
-    },
-    changeVolume(value) {
-      // Общий уровень громкости хранится в MediaFrame/PhoneLayout,
-      // здесь только применяем его к видео-плееру
-      if (this.$refs.videoPlayer && this.currentFile?.type === 'video') {
-        this.$refs.videoPlayer.volume = value / 100
-      }
-    },
-    restoreVolume() {
-      if (this.currentFile && this.currentFile.type === 'video' && this.$refs.videoPlayer) {
-        const volume = this.$refs.frame.getVolume() / 100
-
-        this.$refs.videoPlayer.volume = volume
-      }
-    },
-
-    // ===== Ambilight: подсветка экрана цветом краёв медиа-контента =====
-    getAmbilightCanvas() {
-      if (!this.ambilightCanvas) {
-        this.ambilightCanvas = document.createElement('canvas')
-        this.ambilightCanvas.width = 16
-        this.ambilightCanvas.height = 16
-      }
-
-      return this.ambilightCanvas
-    },
-    updateAmbilight() {
-      const mediaEl =
-        this.currentFile?.type === 'image' ? this.$refs.imagePlayer : this.$refs.videoPlayer
-
-      if (!mediaEl) {
-        return
-      }
-
-      // Видео ещё не готово к кадрированию — пропускаем тик
-      if (mediaEl.tagName === 'VIDEO' && mediaEl.readyState < 2) {
-        return
-      }
-
-      if (mediaEl.tagName === 'IMG' && !mediaEl.complete) {
-        return
-      }
-
-      const canvas = this.getAmbilightCanvas()
-      const ctx = canvas.getContext('2d')
-
-      try {
-        ctx.drawImage(mediaEl, 0, 0, canvas.width, canvas.height)
-
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-
-        // Усредняем только приграничные пиксели (рамка 2px)
-        let r = 0
-        let g = 0
-        let b = 0
-        let count = 0
-
-        for (let y = 0; y < canvas.height; y++) {
-          for (let x = 0; x < canvas.width; x++) {
-            const isBorder = x < 2 || x >= canvas.width - 2 || y < 2 || y >= canvas.height - 2
-
-            if (!isBorder) {
-              continue
-            }
-
-            const i = (y * canvas.width + x) * 4
-
-            r += pixels[i]
-            g += pixels[i + 1]
-            b += pixels[i + 2]
-            count++
-          }
-        }
-
-        if (count === 0) {
-          return
-        }
-
-        // Немного Brighten, чтобы свечение было заметно на тёмных кадрах
-        const brighten = function (v) {
-          return Math.min(255, Math.round((v / count) * 1.8))
-        }
-
-        this.$el.style.setProperty(
-          '--phone-screen-glow',
-          `rgba(${brighten(r)}, ${brighten(g)}, ${brighten(b)}, 0.9)`
-        )
-      } catch (error) {
-        // Тainted canvas (cross-origin контент) или кадр недоступен —
-        // молча пропускаем, свечение останется прежним
-      }
-    },
-    resetAmbilight() {
-      this.$el.style.setProperty('--phone-screen-glow', 'transparent')
-    },
-    // Для видео — периодический сэмплинг (400мс): дёшево —
-    // canvas 16×16, один drawImage + один getImageData за тик
-    startVideoAmbilight() {
-      this.stopVideoAmbilight()
-
-      this.videoTimer = setInterval(() => this.updateAmbilight(), 400)
-    },
-    stopVideoAmbilight() {
-      if (this.videoTimer) {
-        clearInterval(this.videoTimer)
-        this.videoTimer = null
-      }
-    }
+    instance.proxy.$el.style.setProperty(
+      '--phone-screen-glow',
+      `rgba(${brighten(r)}, ${brighten(g)}, ${brighten(b)}, 0.9)`
+    )
+  } catch {
+    // Тainted canvas (cross-origin контент) или кадр недоступен —
+    // молча пропускаем, свечение останется прежним
   }
 }
+
+const resetAmbilight = () => {
+  instance.proxy.$el.style.setProperty('--phone-screen-glow', 'transparent')
+}
+
+// Для видео — периодический сэмплинг (400мс): дёшево —
+// canvas 16×16, один drawImage + один getImageData за тик
+const startVideoAmbilight = () => {
+  stopVideoAmbilight()
+
+  videoTimer = setInterval(updateAmbilight, 400)
+}
+
+const stopVideoAmbilight = () => {
+  if (videoTimer) {
+    clearInterval(videoTimer)
+    videoTimer = null
+  }
+}
+
+const clearTimers = () => {
+  if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+
+  stopVideoAmbilight()
+}
+
+const startTimer = () => {
+  clearTimers()
+
+  // Открыт из поста — без автоперехода по картинкам
+  if (isAutoPlayDisabled.value) {
+    return
+  }
+
+  if (currentFile.value && currentFile.value.type === 'image') {
+    progress.value = 0
+    timer = setInterval(() => {
+      progress.value += 1
+      if (progress.value >= 100) {
+        nextFile()
+      }
+    }, 100)
+  }
+}
+
+const nextFile = () => {
+  if (currentIndex.value < files.value.length - 1) {
+    currentIndex.value++
+    clearTimers()
+    startTimer()
+  }
+}
+
+const prevFile = () => {
+  if (currentIndex.value > 0) {
+    currentIndex.value--
+    clearTimers()
+    startTimer()
+  }
+}
+
+const changeVolume = (value) => {
+  // Общий уровень громкости хранится в MediaFrame/PhoneLayout,
+  // здесь только применяем его к видео-плееру
+  if (videoPlayer.value && currentFile.value?.type === 'video') {
+    videoPlayer.value.volume = value / 100
+  }
+}
+
+const restoreVolume = () => {
+  if (currentFile.value?.type === 'video' && videoPlayer.value) {
+    const volume = frame.value.getVolume() / 100
+
+    videoPlayer.value.volume = volume
+  }
+}
+
+const onImageLoad = () => {
+  isLoading.value = false
+  clearTimers()
+  startTimer()
+
+  // Картинка статична — цвет краёв достаточно измерить один раз
+  updateAmbilight()
+}
+
+const onVideoEnd = () => {
+  if (isAutoPlayDisabled.value) {
+    return
+  }
+
+  nextFile()
+}
+
+const onFileError = () => {
+  clearTimers()
+  resetAmbilight()
+
+  if (isAutoPlayDisabled.value) {
+    return
+  }
+
+  nextFile()
+}
+
+const onStartList = () => {
+  currentIndex.value = 0
+}
+
+const onEndList = () => {
+  currentIndex.value = files.value.length - 1
+}
+
+const shuffleFilesList = () => {
+  files.value.sort(() => Math.random() - 0.5)
+}
+
+const reverseFileList = () => {
+  files.value.reverse()
+}
+
+// Загрузка файлов: из postFiles или из API по id поста (режим страницы)
+if (props.postFiles && props.postFiles.length > 0) {
+  files.value = [...props.postFiles]
+} else {
+  axios.get(`${chanUrl}/v2/post/${route.params.id}/files`).then(
+    (response) => {
+      files.value = response.data.payload.files
+    },
+    () => {}
+  )
+}
+
+// Реакция на смену списка файлов и текущего индекса
+watch(files, () => {
+  currentIndex.value = Math.min(props.startFileIndex, Math.max(files.value.length - 1, 0))
+  clearTimers()
+
+  if (files.value.length > 0) {
+    startTimer()
+  }
+
+  restoreVolume()
+
+  // Если currentIndex не изменился (например, startFileIndex = 0),
+  // его watcher не сработает — запускаем ambilight для видео сами
+  nextTick(() => {
+    if (currentFile.value?.type === 'video') {
+      startVideoAmbilight()
+    }
+  })
+})
+
+watch(currentIndex, () => {
+  nextTick(() => {
+    restoreVolume()
+    resetAmbilight()
+
+    // Для видео цвет краёв кадра меняется — сэмплируем периодически
+    if (currentFile.value?.type === 'video') {
+      startVideoAmbilight()
+    }
+  })
+})
+
+onMounted(() => {
+  // MediaFrame хранит общий уровень громкости (Radio + MediaPlayer)
+  restoreVolume()
+})
+
+onBeforeUnmount(() => {
+  clearTimers()
+})
 </script>
 
 <style scoped>
@@ -509,8 +524,13 @@ export default {
   background-color: var(--color-card-bg);
   color: var(--color-text);
   border: 1px solid var(--color-tos-card-border);
-  box-shadow: 0 2px 4px var(--color-shadow), inset 0 1px 0 var(--color-tos-shine);
-  transition: transform 0.15s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  box-shadow:
+    0 2px 4px var(--color-shadow),
+    inset 0 1px 0 var(--color-tos-shine);
+  transition:
+    transform 0.15s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .nav-btn:hover:not(:disabled) {

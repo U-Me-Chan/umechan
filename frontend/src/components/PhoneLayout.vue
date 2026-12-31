@@ -15,10 +15,10 @@
     <div class="phone-volume-wrap">
       <span class="phone-volume-icon">🔈</span>
       <input
+        ref="volumeSlider"
         class="phone-volume-slider"
         type="range"
         min="0"
-        ref="volumeSlider"
         max="100"
         :value="volume"
         @input="onVolumeInput"
@@ -32,53 +32,57 @@
   </div>
 </template>
 
-<script>
+<script setup>
+import { ref, onMounted } from 'vue'
+
+defineProps({
+  // Подсветка "экрана" во время воспроизведения
+  screenActive: {
+    type: Boolean,
+    default: false
+  }
+})
+
+const emit = defineEmits(['volume-change'])
+
 // Общий уровень громкости между Radio и MediaPlayer
 const STORAGE_KEY = 'phone-volume'
 const DEFAULT_VOLUME = 20
 
-export default {
-  name: 'PhoneLayout',
-  props: {
-    // Подсветка "экрана" во время воспроизведения
-    screenActive: {
-      type: Boolean,
-      default: false
-    }
-  },
-  data() {
-    return {
-      volume: this.getSavedVolume()
-    }
-  },
-  mounted() {
-    // Сообщаем компоненту-владельцу текущий уровень громкости при старте
-    this.$emit('volume-change', this.volume)
-  },
-  methods: {
-    getSavedVolume() {
-      const saved = parseInt(localStorage.getItem(STORAGE_KEY), 10)
+const getSavedVolume = () => {
+  const saved = parseInt(localStorage.getItem(STORAGE_KEY), 10)
 
-      return isNaN(saved) ? DEFAULT_VOLUME : Math.min(Math.max(saved, 0), 100)
-    },
-    getVolume() {
-      return this.volume
-    },
-    // Устанавливает громкость без эмита (для синхронизации из нативных контролов видео)
-    setVolume(value) {
-      const parsed = Number(value)
-
-      this.volume = isNaN(parsed) ? DEFAULT_VOLUME : Math.min(Math.max(Math.round(parsed), 0), 100)
-      localStorage.setItem(STORAGE_KEY, this.volume.toString())
-    },
-    onVolumeInput(event) {
-      const value = Number(event.target.value)
-
-      this.setVolume(value)
-      this.$emit('volume-change', value)
-    }
-  }
+  return isNaN(saved) ? DEFAULT_VOLUME : Math.min(Math.max(saved, 0), 100)
 }
+
+// Устанавливает громкость без эмита (для синхронизации из нативных контролов видео)
+const setVolume = (value) => {
+  const parsed = Number(value)
+
+  volume.value = isNaN(parsed) ? DEFAULT_VOLUME : Math.min(Math.max(Math.round(parsed), 0), 100)
+  localStorage.setItem(STORAGE_KEY, volume.value.toString())
+}
+
+const volume = ref(getSavedVolume())
+
+const getVolume = () => {
+  return volume.value
+}
+
+const onVolumeInput = (event) => {
+  const value = Number(event.target.value)
+
+  setVolume(value)
+  emit('volume-change', value)
+}
+
+// Сообщаем компоненту-владельцу текущий уровень громкости при старте
+onMounted(() => {
+  emit('volume-change', volume.value)
+})
+
+// Родители вызывают getVolume/setVolume через template ref
+defineExpose({ getVolume, setVolume })
 </script>
 
 <style scoped>
@@ -92,8 +96,12 @@ export default {
   padding: 14px 12px 10px;
   background-color: var(--color-surface);
   border-radius: 28px;
-  box-shadow: 0 6px 16px var(--color-shadow), inset 0 1px 0 var(--color-tos-shine);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  box-shadow:
+    0 6px 16px var(--color-shadow),
+    inset 0 1px 0 var(--color-tos-shine);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .phone-layout:hover {
@@ -113,7 +121,9 @@ export default {
   height: 8px;
   border-radius: 50%;
   background-color: var(--color-text-secondary);
-  box-shadow: inset 0 0 2px #000, 0 0 3px var(--color-radio-shadow);
+  box-shadow:
+    inset 0 0 2px #000,
+    0 0 3px var(--color-radio-shadow);
 }
 
 .phone-speaker {
@@ -137,11 +147,14 @@ export default {
   padding: 8px 5px;
   min-height: 38px;
   border-radius: 12px;
-  box-shadow: inset 0 2px 6px var(--color-radio-shadow),
+  box-shadow:
+    inset 0 2px 6px var(--color-radio-shadow),
     /* ambilight: свечение экрана цветом краёв медиа-контента */ 0 0 48px
       var(--phone-screen-glow, transparent);
   overflow: hidden;
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .phone-screen:hover {
@@ -149,7 +162,9 @@ export default {
 }
 
 .phone-screen-active {
-  box-shadow: inset 2px 1px 2px 1px var(--color-radio-shadow), 0 0 8px var(--color-radio-shadow);
+  box-shadow:
+    inset 2px 1px 2px 1px var(--color-radio-shadow),
+    0 0 8px var(--color-radio-shadow);
 }
 
 /* ===== Громкость ===== */

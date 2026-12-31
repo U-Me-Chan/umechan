@@ -1,11 +1,12 @@
-export default {
-  get(id) {
-    return localStorage.getItem(id)
-  },
-  set(id, password) {
-    localStorage.setItem(id, password)
-  },
-  isExist(id) {
-    return this.get(id) == null ? false : true
-  }
+// Ключ хранилища — id поста (сохранён для совместимости со старыми данными)
+export const getPostPassword = (id) => {
+  return localStorage.getItem(id)
+}
+
+export const setPostPassword = (id, password) => {
+  localStorage.setItem(id, password)
+}
+
+export const isPostPasswordExist = (id) => {
+  return getPostPassword(id) !== null
 }

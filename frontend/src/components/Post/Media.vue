@@ -1,45 +1,39 @@
 <template>
   <div class="post-media">
-    <p class="image-box" v-for="(image, index) in images" :key="image.link">
+    <p v-for="(image, index) in images" :key="image.link" class="image-box">
       <Picture
-        :originalUrl="image.link"
-        :previewUrl="image.preview"
-        @open="$emit('media:open', { type: 'image', index: index })"
+        :original-url="image.link"
+        :preview-url="image.preview"
+        @open="emit('media:open', { type: 'image', index })"
       />
     </p>
 
-    <p class="youtube-box" v-for="youtube in youtubes" :key="youtube.link">
-      <Youtube :originalUrl="youtube.link" :previewUrl="youtube.preview" />
+    <p v-for="youtube in youtubes" :key="youtube.link" class="youtube-box">
+      <Youtube :original-url="youtube.link" :preview-url="youtube.preview" />
     </p>
 
-    <p class="video-box" v-for="(video, index) in videos" :key="video.link">
+    <p v-for="(video, index) in videos" :key="video.link" class="video-box">
       <Video
-        :originalUrl="video.link"
-        :previewUrl="video.preview"
-        @open="$emit('media:open', { type: 'video', index: index })"
+        :original-url="video.link"
+        :preview-url="video.preview"
+        @open="emit('media:open', { type: 'video', index })"
       />
     </p>
   </div>
 </template>
 
-<script>
+<script setup>
 import Picture from './Media/Picture.vue'
 import Youtube from './Media/Youtube.vue'
 import Video from './Media/Video.vue'
 
-export default {
-  name: 'Media',
-  components: {
-    Picture,
-    Youtube,
-    Video
-  },
-  props: {
-    images: Array,
-    youtubes: Array,
-    videos: Array
-  }
-}
+const emit = defineEmits(['media:open'])
+
+defineProps({
+  images: { type: Array, default: () => [] },
+  youtubes: { type: Array, default: () => [] },
+  videos: { type: Array, default: () => [] }
+})
 </script>
 
 <style>

@@ -3,21 +3,20 @@
     class="media-video"
     role="button"
     tabindex="0"
-    @click="$emit('open')"
-    @keydown.enter="$emit('open')"
+    @click="emit('open')"
+    @keydown.enter="emit('open')"
   >
     <img :src="previewUrl" />
   </div>
 </template>
 
-<script>
-export default {
-  name: 'Video',
-  props: {
-    originalUrl: String,
-    previewUrl: String
-  }
-}
+<script setup>
+defineProps({
+  originalUrl: { type: String, default: null },
+  previewUrl: { type: String, default: null }
+})
+
+const emit = defineEmits(['open'])
 </script>
 
 <style scoped>

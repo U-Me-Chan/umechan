@@ -202,10 +202,39 @@
   --color-radio-badge-border: rgba(255, 120, 180, 0.3);
 }
 
+/* ===== Bulma (Buefy 3) color scheme =====
+ * Старый buefy 0.9.x поставлялся с кастомным Bulma, где is-primary
+ * был сиреневым (#7957d5 / #9c7cdb — цвета проекта). Bulma 1.x
+ * по умолчанию бирюзовая, поэтому возвращаем сиреневый через
+ * HSL-переменные Bulma (все цвета выводятся из них). */
+:root,
+.theme-light {
+  --bulma-primary-h: 256deg;
+  --bulma-primary-s: 60%;
+  --bulma-primary-l: 59%;
+  --bulma-primary-rgb: 121, 87, 213;
+}
+
+.theme-dark {
+  --bulma-primary-h: 260deg;
+  --bulma-primary-s: 57%;
+  --bulma-primary-l: 67%;
+  --bulma-primary-rgb: 156, 124, 219;
+}
+
+/* Текст и состояния кнопки — как в старом buefy 0.9.x:
+ * белый текст, hover -3%, active -5%, сиреневаяfocus-обводка */
+.button.is-primary {
+  --bulma-button-color-l: 100%;
+  --bulma-button-hover-background-l-delta: -3%;
+  --bulma-button-active-background-l-delta: -5%;
+  --bulma-button-focus-box-shadow-color: hsla(var(--bulma-primary-rgb), 0.25);
+}
+
 /* ===== Apply theme variables to elements ===== */
 
 .theme-dark body {
-    font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
 }
 
 body {
@@ -437,14 +466,14 @@ td {
   inset: 0;
   pointer-events: none;
   z-index: -1;
-  background-image: radial-gradient(
-      ellipse 60% 45% at 12% 8%,
-      var(--color-tos-blob-1),
-      transparent 70%
-    ),
+  background-image:
+    radial-gradient(ellipse 60% 45% at 12% 8%, var(--color-tos-blob-1), transparent 70%),
     radial-gradient(ellipse 55% 40% at 88% 20%, var(--color-tos-blob-2), transparent 70%),
     radial-gradient(var(--color-tos-dot) 1px, transparent 1.5px);
-  background-size: auto, auto, 22px 22px;
+  background-size:
+    auto,
+    auto,
+    22px 22px;
 }
 
 .y2k-heading {
@@ -478,7 +507,9 @@ td {
   border-radius: 20px;
   border: 1px solid var(--color-tos-card-border);
   box-shadow: 0 3px 10px var(--color-shadow);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .post.card:hover {

@@ -1,6 +1,6 @@
 <template>
   <div class="post-meta media-box">
-    <Poster :poster="poster" :isVerify="isVerify" />
+    <Poster :poster="poster" :is-verify="isVerify" />
     <Subject v-if="subject" :subject="subject" />
 
     <!-- ✿ дата — записка на скотче -->
@@ -22,9 +22,9 @@
       <template #trigger>
         <button class="doodle-btn doodle-admin" type="button" aria-label="Модерация">🎀</button>
       </template>
-      <b-dropdown-item v-for="r in reasons" :key="r" @click="erasePost(id, r)">{{
-        r
-      }}</b-dropdown-item>
+      <b-dropdown-item v-for="r in reasons" :key="r" @click="erase(id, r)">
+        {{ r }}
+      </b-dropdown-item>
     </b-dropdown>
 
     <!-- 💌 ссылка на тред -->
@@ -32,7 +32,7 @@
       v-if="isShowButtons && !parentId"
       class="doodle-btn doodle-thread"
       title="В тред"
-      :href="'/thread/' + id"
+      :href="`/thread/${id}`"
       @click="selectThread(id, $event)"
       >💌</a
     >
@@ -60,93 +60,103 @@
     </button>
 
     <b-modal v-model="isFormVisible">
-      <Form v-if="isFormVisible" :parent_id="!parentId ? id : parentId" :message="`>>${id}\n`" />
+      <Form v-if="isFormVisible" :parent-id="parentId ? parentId : id" :message="`>>${id}\n`" />
     </b-modal>
   </div>
 </template>
 
-<script>
-import { deletePost, erasePost } from '../../api/posts'
-import { bus } from '../../bus'
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
+import { useToast } from 'buefy'
+
 import Poster from './Poster.vue'
 import Subject from './Subject.vue'
 import Form from '../Form.vue'
-import postPasswordStorage from '../../stores/post_password'
-import adminKeyStorage from '../../stores/admin_key'
 
-export default {
-  name: 'Meta',
-  components: { Poster, Subject, Form },
-  props: {
-    id: { type: Number, default: 0 },
-    poster: String,
-    subject: String,
-    datetime: String,
-    isVerify: Boolean,
-    isSticky: Boolean,
-    isBumpLimit: Boolean,
-    repliesCount: { type: [Number, Boolean], default: false },
-    parentId: { type: [Number, Boolean], default: false },
-    board: Object,
-    isShowButtons: { type: Boolean, default: true },
-    // режим превью: без интерактивных элементов
-    isPreview: { type: Boolean, default: false },
-    isBlocked: { type: Boolean, default: false }
-  },
-  data: () => ({
-    isFormVisible: false,
-    reasons: ['Неприлично! 😡', 'Незаконно! 🚔', 'Оффтопик! 🙅']
-  }),
-  computed: {
-    isAdminKeyExist: () => adminKeyStorage.isExist(),
-    isPostPasswordExist() {
-      return postPasswordStorage.isExist(this.id)
-    },
-    statuses() {
-      const s = []
+import { deletePost, erasePost } from '../../api/posts'
+import { isAdminKeyExist as checkAdminKeyExist, getAdminKey } from '../../stores/admin_key'
+import {
+  isPostPasswordExist as checkPostPasswordExist,
+  getPostPassword
+} from '../../stores/post_password'
+import { emit, on, off } from '../../utils/event_bus'
 
-      if (this.isSticky) s.push({ icon: '📌', title: 'Закреплён', cls: 'sticker-status' })
-      if (this.isBumpLimit) s.push({ icon: '🌙', title: 'Лимит бампов', cls: 'sticker-status' })
-      if (this.repliesCount)
-        s.push({ icon: '💬', text: this.repliesCount, title: 'Ответов', cls: 'sticker-replies' })
-      if (this.isBlocked) s.push({ icon: '🔒', title: 'Заблокирован', cls: 'sticker-blocked' })
+const props = defineProps({
+  id: { type: Number, default: 0 },
+  poster: { type: String, default: null },
+  subject: { type: String, default: null },
+  datetime: { type: String, default: null },
+  isVerify: { type: Boolean, default: false },
+  isSticky: { type: Boolean, default: false },
+  isBumpLimit: { type: Boolean, default: false },
+  repliesCount: { type: [Number, Boolean], default: false },
+  parentId: { type: [Number, Boolean], default: false },
+  board: { type: Object, default: null },
+  isShowButtons: { type: Boolean, default: true },
+  // режим превью: без интерактивных элементов
+  isPreview: { type: Boolean, default: false },
+  isBlocked: { type: Boolean, default: false }
+})
 
-      return s
-    }
-  },
-  methods: {
-    onFormSuccess() {
-      this.isFormVisible = false
-    },
-    selectThread(id, e) {
-      e.preventDefault()
-      this.$router.push('/thread/' + id)
-    },
-    removePost() {
-      if (confirm('Точно удалить?')) {
-        deletePost(this.id, postPasswordStorage.get(this.id)).then(this.updated).catch(this.failed)
-      }
-    },
-    erasePost(id, reason) {
-      const key = adminKeyStorage.isExist() ? adminKeyStorage.get() : prompt('Admin key', [''])
+const router = useRouter()
+const toast = useToast()
 
-      erasePost(id, reason, key).then(this.updated).catch(this.failed)
-    },
-    updated() {
-      bus.$emit('thread:updated')
-      bus.$emit('board:updated')
-    },
-    failed() {
-      this.$buefy.toast.open('Ошибка при удалении')
-    }
-  },
-  mounted() {
-    bus.$on('form:success', this.onFormSuccess)
-  },
-  beforeDestroy() {
-    bus.$off('form:success', this.onFormSuccess)
+const isFormVisible = ref(false)
+const reasons = ['Неприлично! 😡', 'Незаконно! 🚔', 'Оффтопик! 🙅']
+
+const isAdminKeyExist = computed(() => checkAdminKeyExist())
+const isPostPasswordExist = computed(() => checkPostPasswordExist(props.id))
+
+const statuses = computed(() => {
+  const s = []
+
+  if (props.isSticky) s.push({ icon: '📌', title: 'Закреплён', cls: 'sticker-status' })
+  if (props.isBumpLimit) s.push({ icon: '🌙', title: 'Лимит бампов', cls: 'sticker-status' })
+  if (props.repliesCount)
+    s.push({ icon: '💬', text: props.repliesCount, title: 'Ответов', cls: 'sticker-replies' })
+  if (props.isBlocked) s.push({ icon: '🔒', title: 'Заблокирован', cls: 'sticker-blocked' })
+
+  return s
+})
+
+const onFormSuccess = () => {
+  isFormVisible.value = false
+}
+
+const selectThread = (id, e) => {
+  e.preventDefault()
+  router.push(`/thread/${id}`)
+}
+
+const updated = () => {
+  emit('thread:updated')
+  emit('board:updated')
+}
+
+const failed = () => {
+  toast.open('Ошибка при удалении')
+}
+
+const removePost = () => {
+  if (confirm('Точно удалить?')) {
+    deletePost(props.id, getPostPassword(props.id)).then(updated).catch(failed)
   }
 }
+
+const erase = (id, reason) => {
+  const key = checkAdminKeyExist() ? getAdminKey() : prompt('Admin key', [''])
+
+  erasePost(id, reason, key).then(updated).catch(failed)
+}
+
+onMounted(() => {
+  on('form:success', onFormSuccess)
+})
+
+onBeforeUnmount(() => {
+  off('form:success', onFormSuccess)
+})
 </script>
 
 <style scoped>
@@ -157,7 +167,7 @@ export default {
 }
 
 /* ужимаем теги автора/сабъекта (buefy) */
-.post-meta ::v-deep .tag {
+.post-meta :deep(.tag) {
   height: auto;
   padding: 0.1em 0.5em;
   font-size: 10px;
@@ -255,7 +265,9 @@ export default {
   background-color: var(--color-diary-tab-c);
   border: 1px dashed var(--color-diary-border);
   box-shadow: 1px 1px 0 var(--color-diary-shadow);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .doodle-btn:hover {
   transform: rotate(-6deg) scale(1.12);

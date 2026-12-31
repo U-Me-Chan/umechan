@@ -1,21 +1,21 @@
 import axios from 'axios'
 
-const config = require('../../config')
+import { filestoreUrl } from '../config'
 
 export const getFiles = (params) => {
-  return axios.get(config.filestore_url + '/files', { params: params })
+  return axios.get(`${filestoreUrl}/files`, { params })
 }
 
 export const deleteFile = (name, params) => {
-  return axios.delete(config.filestore_url + '/files/' + name, params)
+  return axios.delete(`${filestoreUrl}/files/${name}`, params)
 }
 
 export const uploadFile = (uploadData) => {
-  return axios.post(config.filestore_url, uploadData, {
+  return axios.post(filestoreUrl, uploadData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   })
 }
 
 export const getSupportedMimetypes = () => {
-  return axios.get(config.filestore_url + '/mimetypes')
+  return axios.get(`${filestoreUrl}/mimetypes`)
 }

@@ -24,13 +24,13 @@ const pending = new Map()
 // индекс обратных ссылок: targetId -> Set[id постов, ответивших/сославшихся]
 const referencedBy = new Map()
 
-function isFresh(id) {
+const isFresh = (id) => {
   const ts = timestamps.get(id)
 
   return ts !== undefined && Date.now() - ts < TTL
 }
 
-function put(post, now) {
+const put = (post, now) => {
   if (!post || !post.id) {
     return
   }
@@ -53,7 +53,7 @@ function put(post, now) {
 /**
  * Регистрирует тред и все его ответы как отдельные посты.
  */
-export function registerThread(threadData) {
+export const registerThread = (threadData) => {
   if (!threadData || !threadData.id) {
     return
   }
@@ -88,7 +88,7 @@ async function fetchPost(id) {
  * Возвращает Promise<{post}> для конкретного поста.
  * Сначала ищет в уже загруженных данных и кеше, только потом идёт на сервер.
  */
-export function resolvePost(postId) {
+export const resolvePost = (postId) => {
   const id = Number(postId)
 
   if (!id) {
@@ -123,7 +123,7 @@ export function resolvePost(postId) {
  * Ссылки-ответы для поста в превью: кто сослался на него (индекс по всем
  * загруженным постам) + его прямые ответы из данных самого поста.
  */
-export function getReplyLinksFor(post) {
+export const getReplyLinksFor = (post) => {
   if (!post || !post.id) {
     return []
   }

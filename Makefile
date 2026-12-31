@@ -19,12 +19,12 @@ development:
 	$(MAKE) chan-create-board tag=b name=Bred
 
 generate-frontend-env:
-	echo "VUE_APP_API_URL=${API_URL}" > frontend/.env.dev
-	echo "VUE_APP_FILESTORE_URL=${FILESTORE_URL}" >> frontend/.env.dev
-	echo "VUE_APP_ICECAST_URL=${ICECAST_URL}" >> frontend/.env.dev
-	echo "VUE_APP_BASE_URL=${BASE_URL}" >> frontend/.env.dev
-	echo "VUE_APP_DEFAULT_POSTER=${DEFAULT_NAME}" >> frontend/.env.dev
-	echo "VUE_APP_MAX_FILESIZE=${MAX_FILESIZE}" >> frontend/.env.dev
+	echo "VITE_API_URL=${API_URL}" > frontend/.env.dev
+	echo "VITE_FILESTORE_URL=${FILESTORE_URL}" >> frontend/.env.dev
+	echo "VITE_ICECAST_URL=${ICECAST_URL}" >> frontend/.env.dev
+	echo "VITE_BASE_URL=${BASE_URL}" >> frontend/.env.dev
+	echo "VITE_DEFAULT_POSTER=${DEFAULT_NAME}" >> frontend/.env.dev
+	echo "VITE_MAX_FILESIZE=${MAX_FILESIZE}" >> frontend/.env.dev
 
 restore-chan-database-from-dump:
 	docker exec umechan-db /bin/sh -c "mysql -u${MYSQL_USERNAME} -p${MYSQL_PASSWORD} ${MYSQL_CHAN_DATABASE} < /tmp/dumps/$(DTBS_DUMP_PATH)"

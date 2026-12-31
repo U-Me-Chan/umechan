@@ -6,13 +6,10 @@
   >
 </template>
 
-<script>
-export default {
-  name: 'Subject',
-  props: {
-    subject: String
-  }
-}
+<script setup>
+defineProps({
+  subject: { type: String, default: null }
+})
 </script>
 
 <style scoped>

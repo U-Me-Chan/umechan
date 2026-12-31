@@ -13,9 +13,9 @@
       <a
         v-for="(board, index) in boards"
         :key="board.id"
-        :href="'/board/' + board.tag"
+        :href="`/board/${board.tag}`"
         class="sticky-note"
-        :class="'note-color-' + (index % 4)"
+        :class="`note-color-${index % 4}`"
         :style="{ '--tilt': tilts[index % tilts.length] }"
       >
         <span class="tape tape-left" aria-hidden="true"></span>
@@ -37,30 +37,27 @@
   </div>
 </template>
 
-<script>
-import axios from 'axios'
+<script setup>
+import { ref, onMounted } from 'vue'
 
-const config = require('../../config')
+import { getBoardList } from '../api/boards'
 
-export default {
-  data: function () {
-    return {
-      boards: [],
-      tilts: ['-2.2deg', '1.6deg', '-1.1deg', '2.4deg', '-0.7deg', '1.2deg'],
-      doodles: ['♡', '☆', '❀', '✧', '⋆˚', '🌸']
-    }
-  },
-  created: function () {
-    var self = this
+const boards = ref([])
+const tilts = ['-2.2deg', '1.6deg', '-1.1deg', '2.4deg', '-0.7deg', '1.2deg']
+const doodles = ['♡', '☆', '❀', '✧', '⋆˚', '🌸']
 
-    axios
-      .get(config.chan_url + '/v2/board')
-      .then((response) => {
-        self.boards = response.data.payload.boards
-      })
-      .catch(() => {})
+const loadBoards = async () => {
+  try {
+    const response = await getBoardList()
+    boards.value = response.data.payload.boards
+  } catch {
+    // борды не критичны для страницы — молча пропускаем
   }
 }
+
+onMounted(() => {
+  loadBoards()
+})
 </script>
 
 <style scoped>
@@ -127,7 +124,9 @@ export default {
   transform: rotate(var(--tilt, 0deg));
   box-shadow: 3px 5px 12px var(--color-shadow);
   font-family: 'Comic Sans MS', 'Segoe Print', 'Bradley Hand', cursive;
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 /* curled corner */

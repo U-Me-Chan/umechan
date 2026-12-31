@@ -5,16 +5,14 @@
 
     <h2 class="form__title y2k-heading">
       <span class="form__spark form__spark-l" aria-hidden="true">✦</span>
-      {{ parent_id ? 'Ответить в тред' : 'Создать тред' }}
+      {{ parentId ? 'Ответить в тред' : 'Создать тред' }}
       <span class="form__spark form__spark-r" aria-hidden="true">✦</span>
     </h2>
     <p class="y2k-terminal form__tagline">
-      {{ parent_id ? '// reply 2 thread_ ♡' : '// new thread 4 u_ ♡' }}
+      {{ parentId ? '// reply 2 thread_ ♡' : '// new thread 4 u_ ♡' }}
     </p>
 
-    <b-switch class="form__sage-selector" v-if="parent_id" v-model="isSage">
-      Не поднимать
-    </b-switch>
+    <b-switch v-if="parentId" v-model="isSage" class="form__sage-selector"> Не поднимать </b-switch>
 
     <b-field label="Имя">
       <b-input
@@ -23,8 +21,8 @@
         placeholder="Anonymous"
         icon-right="close-circle"
         icon-right-clickable
-        @icon-right-click="onPosterReset"
         :data-is-empty="(poster.length > 0).toString()"
+        @icon-right-click="onPosterReset"
       />
     </b-field>
 
@@ -33,7 +31,7 @@
     </b-field>
 
     <b-field label="Сообщение">
-      <b-input v-model="message" type="textarea" ref="message" custom-class="form__field-input" />
+      <b-input v-model="message" custom-class="form__field-input" type="textarea" />
     </b-field>
 
     <b-field label="Медиафайлы">
@@ -58,10 +56,10 @@
           class="form__files-list"
         >
           <li
-            class="uploaded-filename form__filename"
             v-for="(filename, index) in filesNames"
             :key="filename"
             :style="{ '--i': index }"
+            class="uploaded-filename form__filename"
           >
             <span aria-hidden="true">✿</span> {{ filename }}
           </li>
@@ -70,248 +68,252 @@
     </b-field>
 
     <b-button
-      type="is-primary"
+      :loading="isLoading"
       custom-class="form__submit"
-      v-bind:loading="isLoading"
-      @click="defineOutputData(parent_id ? 'reply' : 'thread')"
+      type="is-primary"
       expanded
+      @click="defineOutputData(parentId ? 'reply' : 'thread')"
     >
-      {{ parent_id ? 'Ответить ♡' : 'Создать ☆' }}
+      {{ parentId ? 'Ответить ♡' : 'Создать ☆' }}
     </b-button>
   </div>
 </template>
 
-<script>
-const formData = require('form-data')
-const config = require('../../config')
+<script setup>
+import { ref, watch } from 'vue'
+import { useToast } from 'buefy'
 
-import { bus } from '../bus'
 import { createReply, createThread } from '../api/posts'
 import { uploadFile, getSupportedMimetypes } from '../api/files'
 import { CLPBRD_ERR } from '../constants/common-error-texts'
 import { convertBytesToMegabytes } from '../utils/filesize_formatter'
-import posterStorage from '../stores/poster'
-import postPasswordStorage from '../stores/post_password'
+import { getPoster, setPoster, resetPoster } from '../stores/poster'
+import { setPostPassword } from '../stores/post_password'
+import { maxFilesize } from '../config'
+import { emit } from '../utils/event_bus'
 
-export default {
-  name: 'Form',
-  props: {
-    tag: {
-      type: String
-    },
-    parent_id: {
-      type: [String, Boolean, Number],
-      default: false
-    },
-    message: {
-      type: String,
-      default: ''
+const props = defineProps({
+  tag: {
+    type: String,
+    default: null
+  },
+  parentId: {
+    type: [String, Boolean, Number],
+    default: false
+  },
+  message: {
+    type: String,
+    default: ''
+  }
+})
+
+const toast = useToast()
+
+const poster = ref(getPoster())
+const subject = ref('')
+const isSage = ref(false)
+const files = ref([])
+const filesNames = ref([])
+const isLoading = ref(false)
+const supportedMimetypesAsString = ref('Ошибка загрузки поддерживаемых типов файлов')
+// prefilled message for replies (">>id\n")
+const message = ref(props.message)
+
+const init = () => {
+  subject.value = ''
+  message.value = ''
+  isSage.value = false
+}
+
+const onPosterReset = () => {
+  resetPoster()
+  poster.value = getPoster()
+}
+
+const onNavigatorPaste = async (event) => {
+  try {
+    const clipboardItems = await navigator.clipboard.read()
+    const textMimeType = clipboardItems[0].types.find((value) => value.startsWith('text/'))
+    const mediaMimeType = clipboardItems[0].types.find(
+      (value) => value.startsWith('image/') || value.startsWith('video/')
+    )
+
+    if (clipboardItems.length < 1) {
+      toast.open(CLPBRD_ERR.empty)
     }
-  },
-  created: function () {
-    getSupportedMimetypes().then((response) => {
-      this.supportedMimetypesAsString = response.data.mimetypes.join(', ')
-    })
-  },
-  methods: {
-    init: function () {
-      this.subject = ''
-      this.message = ''
-      this.isSage = false
-    },
-    getPoster: function () {
-      return posterStorage.get()
-    },
-    setPoster: function (value) {
-      posterStorage.set(value)
-    },
-    savePostPassword: function (id, password) {
-      postPasswordStorage.set(id, password)
-    },
-    onPosterReset: function () {
-      posterStorage.reset()
-      this.poster = posterStorage.get()
-    },
-    onNavigatorPaste: async function (event) {
-      try {
-        const clipboardItems = await navigator.clipboard.read()
-        const textMimeType = clipboardItems[0].types.find((value) => value.startsWith('text/'))
-        const mediaMimeType = clipboardItems[0].types.find(
-          (value) => value.startsWith('image/') || value.startsWith('video/')
-        )
 
-        if (clipboardItems.length < 1) {
-          this.$buefy.toast.open(CLPBRD_ERR.empty)
-        }
-        if (clipboardItems.length > 0) {
-          if (mediaMimeType) {
-            event.preventDefault()
+    if (clipboardItems.length > 0) {
+      if (mediaMimeType) {
+        event.preventDefault()
 
-            const blob = await clipboardItems[0].getType(mediaMimeType)
-            const file = new File([blob], 'screenshot.png', {
-              type: mediaMimeType
-            })
-            file.uid = String(Math.random())
+        const blob = await clipboardItems[0].getType(mediaMimeType)
+        const file = new File([blob], 'screenshot.png', {
+          type: mediaMimeType
+        })
+        file.uid = String(Math.random())
 
-            this.files.push(file)
-          }
-          if (!mediaMimeType && !textMimeType) {
-            this.$buefy.toast.open(CLPBRD_ERR.mime)
-          }
-        }
-      } catch (error) {
-        const errTips =
-          error.name === 'NotAllowedError'
-            ? CLPBRD_ERR.allow
-            : error.name === 'DataError'
-            ? CLPBRD_ERR.data
-            : CLPBRD_ERR.unknown
-        this.$buefy.toast.open(`${errTips} (${error.message})`, 5)
+        files.value.push(file)
       }
-    },
-    onEventPaste: function (event) {
-      const clipboardItems = event.clipboardData?.files
 
-      if (clipboardItems?.length < 1) {
-        this.$buefy.toast.open(CLPBRD_ERR.empty)
+      if (!mediaMimeType && !textMimeType) {
+        toast.open(CLPBRD_ERR.mime)
       }
-      if (clipboardItems?.length > 0) {
-        const imageType = clipboardItems[0].type
+    }
+  } catch (error) {
+    const errTips =
+      error.name === 'NotAllowedError'
+        ? CLPBRD_ERR.allow
+        : error.name === 'DataError'
+          ? CLPBRD_ERR.data
+          : CLPBRD_ERR.unknown
 
-        const hasTextMimeType = imageType.startsWith('text/')
-        const hasMediaMimeType = imageType.startsWith('image/') || imageType.startsWith('video/')
+    toast.open(`${errTips} (${error.message})`, 5)
+  }
+}
 
-        if (hasMediaMimeType) {
-          event.preventDefault()
+const onEventPaste = (event) => {
+  const clipboardItems = event.clipboardData?.files
 
-          const blob = clipboardItems[0]
-          const file = new File([blob], 'screenshot.png', {
-            type: clipboardItems?.[0].type
-          })
-          file.uid = String(Math.random())
-          this.file = file
-        }
-        if (!hasMediaMimeType && !hasTextMimeType) {
-          this.$buefy.toast.open(CLPBRD_ERR.mime)
-        }
-      }
-    },
-    handlePasteEvent: async function (event) {
-      if (navigator.clipboard === 'undefined') {
-        this.onEventPaste(event)
-      } else {
-        this.onNavigatorPaste(event)
-      }
-    },
-    sendFile: async function (file) {
-      const self = this
+  if (clipboardItems?.length < 1) {
+    toast.open(CLPBRD_ERR.empty)
+  }
 
-      if (file.size > config.max_filesize) {
-        return Promise.reject(
-          `Превышен максимальный размер файла в ${convertBytesToMegabytes(
-            config.max_filesize
-          )} Мбайт`
-        )
-      }
-      const uploadData = new formData()
+  if (clipboardItems?.length > 0) {
+    const imageType = clipboardItems[0].type
 
-      uploadData.append('image', file)
+    const hasTextMimeType = imageType.startsWith('text/')
+    const hasMediaMimeType = imageType.startsWith('image/') || imageType.startsWith('video/')
 
-      return uploadFile(uploadData).then((response) => {
-        const orig = response.data.original_file
-        const thumb = response.data.thumbnail_file
+    if (hasMediaMimeType) {
+      event.preventDefault()
 
-        self.message = `${self.message}\n[![](${thumb})](${orig})`
-        self.image = null
-
-        return file.name
+      const blob = clipboardItems[0]
+      const file = new File([blob], 'screenshot.png', {
+        type: clipboardItems?.[0].type
       })
-    },
-    handleUploadFile: async function () {
-      if (this.files.length > 0) {
-        this.isLoading = true
-
-        const self = this
-
-        return Promise.all(
-          self.files.map((file) =>
-            self.sendFile(file).then((filename) => {
-              self.filesNames.push(filename)
-            })
-          )
-        )
-          .then(() => {
-            self.files = []
-          })
-          .catch((error) => {
-            self.$buefy.toast.open(`Ошибка загрузки файла: ${error}`)
-          })
-          .finally(() => {
-            self.isLoading = false
-          })
-      }
-      return Promise.reject(CLPBRD_ERR.empty)
-    },
-    createReply: function (outputData) {
-      return createReply(outputData, this.parent_id)
-    },
-    createThread: function (outputData) {
-      return createThread(outputData)
-    },
-    defineOutputData: function (type) {
-      if (this.message.length < 1) {
-        this.$buefy.toast.open('Нельзя отправить пустое сообщение!')
-        return
-      }
-      this.isLoading = true
-
-      const self = this
-      const outputData = {}
-      const isNewThread = type === 'thread'
-
-      outputData['poster'] = self.poster
-      outputData['subject'] = self.subject
-      outputData['message'] = self.message
-      outputData['tag'] = self.tag
-
-      if (!isNewThread && self.isSage) {
-        outputData['sage'] = true
-      }
-      const appropriatePromise = isNewThread ? self.createThread : self.createReply
-
-      appropriatePromise(outputData)
-        .then(({ data }) => {
-          self.savePostPassword(data.payload.post_id.value, data.payload.password)
-          self.init()
-          bus.$emit('form:success', [data])
-          self.setPoster(outputData['poster'])
-          self.$buefy.toast.open('Отправлено!')
-        })
-        .catch((error) => {
-          self.$buefy.toast.open(`Ошибка: ${error.response.data.error.message}`)
-        })
-        .finally(() => {
-          self.isLoading = false
-        })
+      file.uid = String(Math.random())
+      files.value.push(file)
     }
-  },
-  data: function () {
-    return {
-      poster: this.getPoster(),
-      subject: '',
-      isSage: false,
-      files: [],
-      filesNames: [],
-      isLoading: false,
-      supportedMimetypesAsString: 'Ошибка загрузки поддерживаемых типов файлов'
-    }
-  },
-  watch: {
-    files: function () {
-      this.handleUploadFile()
+
+    if (!hasMediaMimeType && !hasTextMimeType) {
+      toast.open(CLPBRD_ERR.mime)
     }
   }
 }
+
+const handlePasteEvent = async (event) => {
+  // нативный clipboard API недоступен (старые браузеры / insecure context) —
+  // используем data из paste-события
+  if (typeof navigator.clipboard === 'undefined') {
+    onEventPaste(event)
+  } else {
+    onNavigatorPaste(event)
+  }
+}
+
+const sendFile = async (file) => {
+  if (file.size > maxFilesize) {
+    return Promise.reject(
+      `Превышен максимальный размер файла в ${convertBytesToMegabytes(maxFilesize)} Мбайт`
+    )
+  }
+
+  // нативный FormData в браузере заменяет node-пакет form-data
+  const uploadData = new FormData()
+
+  uploadData.append('image', file)
+
+  return uploadFile(uploadData).then((response) => {
+    const orig = response.data.original_file
+    const thumb = response.data.thumbnail_file
+
+    message.value = `${message.value}\n[![](${thumb})](${orig})`
+
+    return file.name
+  })
+}
+
+const handleUploadFile = async () => {
+  // пустой список файлов — не ошибка, а состояние «нечего грузить»
+  // (watch срабатывает и на сброс files после успешной загрузки)
+  if (files.value.length === 0) return
+
+  isLoading.value = true
+
+  return Promise.all(
+    files.value.map((file) =>
+      sendFile(file).then((filename) => {
+        filesNames.value.push(filename)
+      })
+    )
+  )
+    .then(() => {
+      files.value = []
+    })
+    .catch((error) => {
+      toast.open(`Ошибка загрузки файла: ${error}`)
+    })
+    .finally(() => {
+      isLoading.value = false
+    })
+}
+
+const defineOutputData = (type) => {
+  if (message.value.length < 1) {
+    toast.open('Нельзя отправить пустое сообщение!')
+
+    return
+  }
+
+  isLoading.value = true
+
+  const outputData = {}
+  const isNewThread = type === 'thread'
+
+  outputData['poster'] = poster.value
+  outputData['subject'] = subject.value
+  outputData['message'] = message.value
+  outputData['tag'] = props.tag
+
+  if (!isNewThread && isSage.value) {
+    outputData['sage'] = true
+  }
+
+  // createReply требует id треда вторым аргументом
+  const request = isNewThread ? createThread(outputData) : createReply(outputData, props.parentId)
+
+  request
+    .then(({ data }) => {
+      // payload.post_id — integer (см. openapi: PostCreated), а не объект с .value
+      setPostPassword(data.payload.post_id, data.payload.password)
+      init()
+      emit('form:success', [data])
+      setPoster(outputData['poster'])
+      toast.open('Отправлено!')
+    })
+    .catch((error) => {
+      toast.open(`Ошибка: ${error.response.data.error.message}`)
+    })
+    .finally(() => {
+      isLoading.value = false
+    })
+}
+
+getSupportedMimetypes().then((response) => {
+  supportedMimetypesAsString.value = response.data.mimetypes.join(', ')
+})
+
+// b-upload mutates files in place — watch catches added files
+// b-upload in multiple mode mutates the same array in place and re-emits
+// update:modelValue with the same reference — a shallow watch(files) would
+// never fire, so we watch deeply (matches the Vue 2 behavior)
+watch(
+  files,
+  () => {
+    handleUploadFile()
+  },
+  { deep: true }
+)
 </script>
 
 <style scoped>
@@ -391,18 +393,20 @@ export default {
 }
 
 /* ===== inputs focus glow ===== */
-.form ::v-deep .form__field-input.input,
-.form ::v-deep .form__field-input.textarea,
-.form ::v-deep .form__poster-input.input {
+.form :deep(.form__field-input.input),
+.form :deep(.form__field-input.textarea),
+.form :deep(.form__poster-input.input) {
   background-color: var(--color-input-bg);
   color: var(--color-input-text);
   border-color: var(--color-input-border);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
-.form ::v-deep .form__field-input.input:focus,
-.form ::v-deep .form__field-input.textarea:focus,
-.form ::v-deep .form__poster-input.input:focus {
+.form :deep(.form__field-input.input:focus),
+.form :deep(.form__field-input.textarea:focus),
+.form :deep(.form__poster-input.input:focus) {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent);
 }
@@ -415,14 +419,17 @@ export default {
   width: 100%;
 }
 
-.form ::v-deep .form__uploader .file-cta {
+.form :deep(.form__uploader .file-cta) {
   background-color: var(--color-upload-bg);
   color: var(--color-upload-text);
   border-style: dashed;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.form ::v-deep .form__uploader:hover .file-cta {
+.form :deep(.form__uploader:hover .file-cta) {
   transform: translateY(-2px);
   border-color: var(--color-accent);
   box-shadow: 0 4px 10px var(--color-shadow);
@@ -452,7 +459,9 @@ export default {
 }
 
 .form-file-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
 }
 
 .form-file-leave-to {
@@ -461,13 +470,15 @@ export default {
 }
 
 /* ===== submit button shine sweep ===== */
-.form ::v-deep .form__submit.button {
+.form :deep(.form__submit.button) {
   position: relative;
   overflow: hidden;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
-.form ::v-deep .form__submit.button::after {
+.form :deep(.form__submit.button::after) {
   content: '';
   position: absolute;
   inset: -1px;
@@ -482,16 +493,16 @@ export default {
   transition: transform 0.6s ease;
 }
 
-.form ::v-deep .form__submit.button:hover::after {
+.form :deep(.form__submit.button:hover::after) {
   transform: translateX(120%);
 }
 
-.form ::v-deep .form__submit.button:hover:not([disabled]) {
+.form :deep(.form__submit.button:hover:not([disabled])) {
   transform: translateY(-2px);
   box-shadow: 0 6px 14px var(--color-shadow);
 }
 
-.form ::v-deep .form__submit.button:active:not([disabled]) {
+.form :deep(.form__submit.button:active:not([disabled])) {
   transform: translateY(0) scale(0.98);
 }
 
@@ -541,15 +552,15 @@ export default {
     animation: none;
   }
 
-  .form ::v-deep .form__uploader .file-cta,
-  .form ::v-deep .form__submit.button,
-  .form ::v-deep .form__field-input.input,
-  .form ::v-deep .form__field-input.textarea,
-  .form ::v-deep .form__poster-input.input {
+  .form :deep(.form__uploader .file-cta),
+  .form :deep(.form__submit.button),
+  .form :deep(.form__field-input.input),
+  .form :deep(.form__field-input.textarea),
+  .form :deep(.form__poster-input.input) {
     transition: none;
   }
 
-  .form ::v-deep .form__submit.button::after {
+  .form :deep(.form__submit.button::after) {
     display: none;
   }
 }

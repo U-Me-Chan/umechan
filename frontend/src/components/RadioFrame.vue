@@ -3,7 +3,7 @@
     ref="layout"
     class="radio-frame"
     :screen-active="screenActive"
-    @volume-change="$emit('volume-change', $event)"
+    @volume-change="emit('volume-change', $event)"
   >
     <template #screen>
       <slot name="screen"></slot>
@@ -17,25 +17,26 @@
   </PhoneLayout>
 </template>
 
-<script>
+<script setup>
+import { useTemplateRef } from 'vue'
+
 import PhoneLayout from './PhoneLayout.vue'
 
-export default {
-  name: 'RadioFrame',
-  components: { PhoneLayout },
-  props: {
-    screenActive: {
-      type: Boolean,
-      default: false
-    }
-  },
-  methods: {
-    // Прокси к PhoneLayout: текущий (сохранённый) уровень громкости 0–100
-    getVolume() {
-      return this.$refs.layout.getVolume()
-    }
+defineProps({
+  screenActive: {
+    type: Boolean,
+    default: false
   }
-}
+})
+
+const emit = defineEmits(['volume-change'])
+
+const layout = useTemplateRef('layout')
+
+// Прокси к PhoneLayout: текущий (сохранённый) уровень громкости 0–100
+const getVolume = () => layout.value.getVolume()
+
+defineExpose({ getVolume })
 </script>
 
 <style scoped>

@@ -1,40 +1,47 @@
 <template>
-  <div class="admin-credentials card">
-    <p class="y2k-terminal admin-hint">&gt; secret_key:</p>
-    <b-input placeholder="Секрет владельца" v-model="key" />
+  <div class="login">
+    <b-field label="admin_key">
+      <b-input v-model="key" />
+    </b-field>
+
+    <div class="buttons">
+      <b-button type="is-primary" @click="login"> login </b-button>
+    </div>
   </div>
 </template>
 
-<script>
-import adminKeyStorage from '../stores/admin_key'
+<script setup>
+import { ref, watch, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 
-export default {
-  name: 'AdminCredentials',
-  data: function () {
-    return {
-      key: ''
-    }
-  },
-  updated: function () {
-    adminKeyStorage.set(this.key)
-  },
-  created: function () {
-    this.key = adminKeyStorage.get()
-  }
+import { setAdminKey, getAdminKey } from '../stores/admin_key'
+
+const router = useRouter()
+
+const key = ref('')
+
+const login = () => {
+  router.push('/admin/files')
 }
+
+// сохраняем ключ по мере ввода (как в оригинале: updated → set)
+watch(key, (value) => {
+  setAdminKey(value)
+})
+
+// подставляем уже сохранённый ключ (как в оригинале: created → get)
+onMounted(() => {
+  key.value = getAdminKey() ?? ''
+})
 </script>
 
 <style scoped>
-.admin-credentials {
-  max-width: 400px;
-  margin: 40px auto;
-  padding: 24px;
-  background-color: var(--color-surface-secondary);
-  border: 2px solid var(--color-tos-card-border);
+.login {
+  padding: 20px 10px;
+  overflow-wrap: anywhere;
 }
 
-.admin-hint {
-  margin-bottom: 10px;
-  font-size: 13px;
+.login .buttons {
+  margin-top: 12px;
 }
 </style>

@@ -5,17 +5,17 @@
         <nav class="diary-tabs" aria-label="Доски">
           <span class="diary-tape" aria-hidden="true"></span>
           <a
+            v-for="board in boards"
+            :key="board.id"
             :href="`/board/${board.tag}`"
             class="diary-tab"
-            v-for="board in boards"
-            @click="selectBoard(board.tag, $event)"
-            :key="board.id"
-            v-bind:class="{ active: tag === board.tag }"
+            :class="{ active: tag === board.tag }"
             :title="board.name"
+            @click="selectBoard(board.tag, $event)"
           >
             <span class="diary-tab-icon" aria-hidden="true">{{ board.icon || '📋' }}</span>
             <span class="diary-tab-name">{{ board.name }}</span>
-            <span class="diary-tab-count" v-if="board.new_posts_count"
+            <span v-if="board.new_posts_count" class="diary-tab-count"
               >+{{ board.new_posts_count }}</span
             >
           </a>
@@ -23,8 +23,8 @@
           <a
             href="#"
             class="diary-tab diary-theme-toggle"
-            @click.prevent="toggleTheme"
             :title="isDark ? 'Включить светлую тему' : 'Включить тёмную тему'"
+            @click.prevent="toggleTheme"
           >
             <span class="diary-tab-icon" aria-hidden="true">{{ isDark ? '☀️' : '🌙' }}</span>
             <span class="diary-tab-name">
@@ -37,7 +37,7 @@
       <div class="page-column">
         <main class="columns-wrap">
           <div class="main-content">
-            <b-loading :can-cancel="true" v-model="isLoading" :isFullPage="true"></b-loading>
+            <b-loading v-model="isLoading" :can-cancel="true" :is-full-page="true" />
             <router-view />
           </div>
 
@@ -58,76 +58,66 @@
   </div>
 </template>
 
-<script>
-import { bus } from '../bus'
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
+import { useToast } from 'buefy'
+
 import Radio from '../components/Radio/Radio.vue'
 import { getBoardList } from '../api/boards'
-import themeStore from '../stores/theme'
+import { theme, toggleTheme } from '../stores/theme'
+import { on, off } from '../utils/event_bus'
 
-export default {
-  name: 'App',
-  components: {
-    Radio
-  },
-  data: function () {
-    return {
-      boards: [],
-      tag: '',
-      isLoading: false,
-      title: 'U III E',
-      isDark: themeStore.state.current === 'light',
-      refreshInterval: null
-    }
-  },
-  created: function () {
-    this.updateData()
-    document.title = this.title
+const router = useRouter()
+const toast = useToast()
 
-    this.refreshInterval = setInterval(() => this.updateData(), 30000)
-  },
-  mounted: function () {
-    bus.$on('boards.update', this.onBoardsUpdate)
-    bus.$on('app.loader', this.onAppLoader)
-  },
-  beforeDestroy: function () {
-    clearInterval(this.refreshInterval)
+const boards = ref([])
+const tag = ref('')
+const isLoading = ref(false)
 
-    bus.$off('boards.update', this.onBoardsUpdate)
-    bus.$off('app.loader', this.onAppLoader)
-  },
-  methods: {
-    onBoardsUpdate: function (params) {
-      this.tag = params[0]
-    },
-    onAppLoader: function (args) {
-      this.isLoading = args[0]
-    },
-    toggleTheme: function () {
-      this.isDark = !this.isDark
-    },
-    selectBoard: function (tag, event) {
-      event.preventDefault()
-      this.tag = tag
-      this.$router.push('/board/' + tag)
-    },
-    updateData: function () {
-      var self = this
+const isDark = computed(() => theme.value === 'dark')
 
-      getBoardList()
-        .then((response) => {
-          self.boards = response.data.payload.boards
-        })
-        .catch(() => {
-          self.$buefy.toast.open('Произошла ошибка при запросе данных с сервера')
-        })
-    }
-  },
-  watch: {
-    isDark() {
-      themeStore.toggle()
-    }
+let refreshInterval = null
+
+const onBoardsUpdate = ([newTag]) => {
+  tag.value = newTag
+}
+
+const onAppLoader = ([visible]) => {
+  isLoading.value = visible
+}
+
+const selectBoard = (boardTag, event) => {
+  event.preventDefault()
+  tag.value = boardTag
+  router.push(`/board/${boardTag}`)
+}
+
+const updateData = async () => {
+  try {
+    const response = await getBoardList()
+    boards.value = response.data.payload.boards
+  } catch {
+    toast.open('Произошла ошибка при запросе данных с сервера')
   }
 }
+
+onMounted(() => {
+  document.title = 'U III E'
+
+  updateData()
+  refreshInterval = setInterval(updateData, 30000)
+
+  on('boards.update', onBoardsUpdate)
+  on('app.loader', onAppLoader)
+})
+
+onBeforeUnmount(() => {
+  clearInterval(refreshInterval)
+
+  off('boards.update', onBoardsUpdate)
+  off('app.loader', onAppLoader)
+})
 </script>
 
 <style>
@@ -183,10 +173,10 @@ p {
 .diary-tabs::before {
   content: '';
   position: absolute;
-  left: 8px;
   top: 16px;
-  bottom: 16px;
+  left: 6px;
   width: 6px;
+  height: calc(100% - 32px);
   background-image: radial-gradient(
     circle at 3px 3px,
     var(--color-diary-hole) 2.5px,
@@ -226,7 +216,10 @@ p {
   font-weight: 700;
   letter-spacing: 0.02em;
   text-decoration: none;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .diary-tab:nth-of-type(3n + 2) {
@@ -371,7 +364,7 @@ p {
     flex-direction: row;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 16px 12px 12px;
+    padding: 12px 12px 12px;
     border-radius: 16px;
     max-width: 100%;
   }
@@ -380,20 +373,18 @@ p {
     display: none;
   }
 
-  .diary-tape {
-    top: -8px;
-    left: 26px;
-    width: 64px;
-    transform: rotate(-3deg);
-  }
-
   .diary-tab {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: 100%;
-    border-radius: 999px;
+    border-radius: 12px;
     padding: 6px 12px;
-    white-space: normal;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    transition:
+      transform 0.15s ease,
+      box-shadow 0.15s ease,
+      border-color 0.15s ease;
   }
 
   .diary-tab:hover,
@@ -414,13 +405,12 @@ p {
   cursor: pointer;
   padding-left: 28px;
   border-style: solid;
-  background-image: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.75) 0%,
-      rgba(255, 255, 255, 0) 48%
-    ),
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 48%),
     linear-gradient(105deg, #ffd9e8 0%, #ffb3d1 45%, #ff8fb8 100%);
-  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.7), inset 0 -2px 3px rgba(0, 0, 0, 0.1),
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.7),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.1),
     2px 3px 6px var(--color-shadow);
 }
 
@@ -428,12 +418,11 @@ p {
 .diary-theme-toggle::before {
   content: '';
   position: absolute;
+  top: 6px;
   left: 9px;
-  top: 50%;
-  transform: translateY(-50%);
   width: 8px;
   height: 8px;
-  margin-right: 0;
+  margin-right: 12px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #fff, var(--color-diary-border));
   opacity: 1;
@@ -444,13 +433,12 @@ p {
   content: '';
   position: absolute;
   right: 9px;
-  top: 50%;
-  transform: translateY(-50%);
   width: 12px;
   height: 4px;
+  margin-bottom: 30px;
   border-radius: 2px;
   background-color: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
 .diary-theme-toggle .diary-tab-name {

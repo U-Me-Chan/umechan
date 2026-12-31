@@ -1,23 +1,17 @@
-const STORAGE_KEY = 'poster'
-const config = require('../../config')
+import { defaultPoster } from '../config'
 
-function getInitialState() {
+const STORAGE_KEY = 'poster'
+
+export const getPoster = () => {
   const poster = localStorage.getItem(STORAGE_KEY)
 
-  return poster === 'undefined' || poster === null ? config.default_poster : poster
+  return poster === 'undefined' || poster === null ? defaultPoster : poster
 }
 
-export default {
-  state: {
-    current: getInitialState()
-  },
-  set(poster) {
-    this.state.current = poster
-  },
-  get() {
-    return this.state.current
-  },
-  reset() {
-    this.state.current = null
-  }
+export const setPoster = (poster) => {
+  localStorage.setItem(STORAGE_KEY, poster)
+}
+
+export const resetPoster = () => {
+  localStorage.removeItem(STORAGE_KEY)
 }

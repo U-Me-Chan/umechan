@@ -1,130 +1,131 @@
 <template>
-  <div class="thread" v-if="post" ref="thread-top" id="thread-top">
+  <div v-if="post" id="thread-top" ref="threadTop" class="thread">
     <h3 class="y2k-terminal thread-title">/{{ post.board.tag }}/:{{ post.subject ?? '...' }}</h3>
 
     <Thread
-      :board="post.board"
       :id="post.id"
+      :board="post.board"
       :poster="post.poster"
-      :isVerify="post.is_verify"
+      :is-verify="post.is_verify"
       :subject="post.subject"
-      :parentId="post.parent_id"
+      :parent-id="post.parent_id"
       :datetime="post.datetime"
       :message="post.truncated_message"
       :images="post.media.images"
       :youtubes="post.media.youtubes"
       :videos="post.media.videos"
       :replies="post.replies"
-      :repliesCount="post.replies_count"
-      :isBumpLimitReached="post.bump_limit_reached"
-      :isSticky="post.is_sticky"
+      :replies-count="post.replies_count"
+      :is-bump-limit-reached="post.bump_limit_reached"
       :reply-links="replyLinks"
     />
   </div>
 </template>
 
-<script>
-import { bus } from '../bus'
+<script setup>
+import { ref, watch, onMounted, onUpdated, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useToast } from 'buefy'
+
+import Thread from '../components/Thread.vue'
 import { getThreadData } from '../api/posts'
 import { registerThread } from '../stores/post_registry'
 import { buildReplyLinks } from '../utils/reply_links'
-import Thread from '../components/Thread.vue'
+import { on, off, emit } from '../utils/event_bus'
 
-export default {
-  name: 'ThreadPage',
-  components: {
-    Thread
-  },
-  methods: {
-    onFormSuccess: function () {
-      this.init()
-    },
-    onThreadUpdated: function () {
-      this.init()
-    },
-    init: function () {
-      var self = this
+const route = useRoute()
+const router = useRouter()
+const toast = useToast()
 
-      bus.$emit('app.loader', [true])
+const threadTop = ref(null)
 
-      getThreadData(this.id)
-        .then((response) => {
-          self.post = response.data.payload.thread_data
+const id = ref(route.params.id)
+const post = ref(null)
+// map: id поста -> [id ответивших постов]
+const replyLinks = ref({})
 
-          if (self.post.parent_id !== null) {
-            self.$router.push('/thread/' + self.post.parent_id + '/#' + self.id)
+const onFormSuccess = () => {
+  init()
+}
 
-            return
-          }
+const onThreadUpdated = () => {
+  init()
+}
 
-          // посты треда уже загружены — превью по ним не дёргает сервер
-          registerThread(self.post)
+const init = async () => {
+  emit('app.loader', [true])
 
-          // анализ треда: ссылки-ответы под каждым постом
-          self.replyLinks = buildReplyLinks([self.post].concat(self.post.replies || []))
+  try {
+    const response = await getThreadData(id.value)
+    const threadData = response.data.payload.thread_data
 
-          bus.$emit('boards.update', [self.post.board.tag])
-          bus.$emit('app.loader', [false])
+    if (threadData.parent_id !== null) {
+      router.push(`/thread/${threadData.parent_id}/#${id.value}`)
 
-          document.title = '/' + self.post.board.tag + '/' + self.post.subject + ':' + self.post.id
-        })
-        .catch((error) => {
-          self.$buefy.toast.open(`Произошла ошибка при запросе данных треда: ${error}`)
-          bus.$emit('app.loader', [false])
-        })
-    },
-    scrollTo: function (section) {
-      if (section === '') {
-        return
-      }
-
-      var el = window.document.getElementById(section)
-
-      if (el == null) {
-        return
-      }
-
-      this.$nextTick(() => el.scrollIntoView())
-
-      el.classList.add('post-active')
+      return
     }
-  },
-  created: function () {
-    this.id = this.$route.params.id
-    this.init()
 
-    bus.$on('form:success', this.onFormSuccess)
-    bus.$on('thread:updated', this.onThreadUpdated)
-  },
-  beforeDestroy: function () {
-    bus.$off('form:success', this.onFormSuccess)
-    bus.$off('thread:updated', this.onThreadUpdated)
-  },
-  updated: function () {
-    var section = this.$router.currentRoute.hash.replace('#', '')
+    post.value = threadData
 
-    this.scrollTo(section, 'post')
-  },
-  watch: {
-    $route: function (to, from) {
-      if (to !== from) {
-        this.id = this.$route.params.id
-        this.init()
+    // посты треда уже загружены — превью по ним не дёргает сервер
+    registerThread(threadData)
 
-        var section = this.$router.currentRoute.hash.replace('#', '')
-        this.scrollTo(section, 'post')
-      }
-    }
-  },
-  data: function () {
-    return {
-      id: false,
-      post: false,
-      // map: id поста -> [id ответивших постов]
-      replyLinks: {}
-    }
+    // анализ треда: ссылки-ответы под каждым постом
+    replyLinks.value = buildReplyLinks([threadData].concat(threadData.replies || []))
+
+    emit('boards.update', [threadData.board.tag])
+    emit('app.loader', [false])
+
+    document.title = `/${threadData.board.tag}/${threadData.subject}:${threadData.id}`
+  } catch (error) {
+    toast.open(`Произошла ошибка при запросе данных треда: ${error}`)
+    emit('app.loader', [false])
   }
 }
+
+const scrollTo = (section) => {
+  if (!section) {
+    return
+  }
+
+  const el = document.getElementById(section)
+
+  if (!el) {
+    return
+  }
+
+  el.scrollIntoView()
+  el.classList.add('post-active')
+}
+
+const scrollToHash = () => {
+  scrollTo(route.hash.replace('#', ''))
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    id.value = route.params.id
+    init()
+    scrollToHash()
+  }
+)
+
+onUpdated(() => {
+  scrollToHash()
+})
+
+onMounted(() => {
+  init()
+
+  on('form:success', onFormSuccess)
+  on('thread:updated', onThreadUpdated)
+})
+
+onBeforeUnmount(() => {
+  off('form:success', onFormSuccess)
+  off('thread:updated', onThreadUpdated)
+})
 </script>
 
 <style>
@@ -154,7 +155,6 @@ h3 {
 }
 
 .thread {
-  /* background-color: var(--color-surface); */
   margin-top: 0;
   overflow-wrap: anywhere;
   max-width: 1280px;

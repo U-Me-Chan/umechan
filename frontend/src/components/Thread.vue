@@ -1,40 +1,40 @@
 <template>
-  <div class="thread" :id="id" :ref="id">
+  <div :id="id" :ref="id" class="thread">
     <Post
       :id="id"
       :poster="poster"
       :subject="subject"
       :datetime="datetime"
-      :isVerify="isVerify"
-      :parentId="parentId"
+      :is-verify="isVerify"
+      :parent-id="parentId"
       :message="message"
       :images="images"
       :youtubes="youtubes"
       :videos="videos"
-      :repliesCount="repliesCount"
-      :isSticky="isSticky"
-      :isBlocked="isBlocked"
-      :isBumpLimit="isBumpLimitReached"
+      :replies-count="repliesCount"
+      :is-sticky="isSticky"
+      :is-blocked="isBlocked"
+      :is-bump-limit="isBumpLimitReached"
       :board="board"
       :reply-links="linksFor(id)"
       :thread-id="id"
     />
 
-    <div class="replies" v-if="replies && replies.length">
+    <div v-if="replies && replies.length" class="replies">
       <Post
         v-for="post in replies"
-        :key="post.id"
         :id="post.id"
+        :key="post.id"
         :poster="post.poster"
         :subject="post.subject"
         :datetime="post.datetime"
-        :isVerify="post.is_verify"
-        :parentId="id"
+        :is-verify="post.is_verify"
+        :parent-id="id"
         :message="post.truncated_message"
         :images="post.media.images"
         :youtubes="post.media.youtubes"
         :videos="post.media.videos"
-        :isBlocked="isBlocked"
+        :is-blocked="isBlocked"
         :reply-links="linksFor(post.id)"
         :thread-id="id"
       />
@@ -42,61 +42,31 @@
   </div>
 </template>
 
-<script>
+<script setup>
 import Post from './Post.vue'
 
-export default {
-  name: 'Thread',
-  components: {
-    Post
-  },
-  props: {
-    id: Number,
-    poster: String,
-    isVerify: {
-      type: Boolean,
-      default: false
-    },
-    subject: {
-      type: String,
-      default: '...'
-    },
-    parentId: {
-      type: [Boolean, Number],
-      default: false
-    },
-    datetime: String,
-    message: String,
-    images: Array,
-    youtubes: Array,
-    videos: Array,
-    replies: Array,
-    board: Object,
-    repliesCount: Number,
-    isBumpLimitReached: {
-      type: Boolean,
-      default: false
-    },
-    isSticky: {
-      type: Boolean,
-      default: false
-    },
-    isBlocked: {
-      type: Boolean,
-      default: false
-    },
-    // map: id поста -> [id ответивших постов] (строится анализом треда при загрузке)
-    replyLinks: {
-      type: Object,
-      default: null
-    }
-  },
-  methods: {
-    linksFor: function (postId) {
-      return this.replyLinks && this.replyLinks[postId] ? this.replyLinks[postId] : null
-    }
-  }
-}
+const props = defineProps({
+  id: { type: Number, default: null },
+  poster: { type: String, default: null },
+  isVerify: { type: Boolean, default: false },
+  subject: { type: String, default: '...' },
+  parentId: { type: [Boolean, Number], default: false },
+  datetime: { type: String, default: null },
+  message: { type: String, default: null },
+  images: { type: Array, default: () => [] },
+  youtubes: { type: Array, default: () => [] },
+  videos: { type: Array, default: () => [] },
+  replies: { type: Array, default: () => [] },
+  board: { type: Object, default: null },
+  repliesCount: { type: Number, default: 0 },
+  isBumpLimitReached: { type: Boolean, default: false },
+  isSticky: { type: Boolean, default: false },
+  isBlocked: { type: Boolean, default: false },
+  // map: id поста -> [id ответивших постов] (строится анализом треда при загрузке)
+  replyLinks: { type: Object, default: null }
+})
+
+const linksFor = (postId) => (props.replyLinks && props.replyLinks[postId]) || null
 </script>
 
 <style>

@@ -1,19 +1,19 @@
 <template>
-  <div class="post card" :id="id" :ref="id">
+  <div :id="id" :ref="id" class="post card">
     <Meta
       :id="id"
       :poster="poster"
       :subject="subject"
       :datetime="datetime"
-      :isVerify="isVerify"
-      :parentId="parentId"
-      :isSticky="isSticky"
+      :is-verify="isVerify"
+      :parent-id="parentId"
+      :is-sticky="isSticky"
       :board="board"
-      :repliesCount="repliesCount"
-      :isBumpLimit="isBumpLimit"
-      :isBlocked="isBlocked"
-      :isShowButtons="!isPreview"
-      :isPreview="isPreview"
+      :replies-count="repliesCount"
+      :is-bump-limit="isBumpLimit"
+      :is-blocked="isBlocked"
+      :is-show-buttons="!isPreview"
+      :is-preview="isPreview"
     />
     <div class="post-body">
       <Media :images="images" :youtubes="youtubes" :videos="videos" @media:open="onMediaOpen" />
@@ -44,8 +44,8 @@
     <b-modal v-model="isPlayerVisible">
       <MediaPlayer
         v-if="isPlayerVisible"
-        :postFiles="playerFiles"
-        :startFileIndex="playerStartIndex"
+        :post-files="playerFiles"
+        :start-file-index="playerStartIndex"
       />
     </b-modal>
 
@@ -53,114 +53,81 @@
   </div>
 </template>
 
-<script>
+<script setup>
+import { ref, computed, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
+
 import Message from './Post/Message.vue'
 import Meta from './Post/Meta.vue'
 import Media from './Post/Media.vue'
 import ReplyMap from './Post/ReplyMap.vue'
 import MediaPlayer from './MediaPlayer.vue'
-import { replyLinkPreview } from '../mixins/reply_link_preview'
 
-export default {
-  name: 'Post',
-  components: {
-    Message,
-    Meta,
-    Media,
-    ReplyMap,
-    MediaPlayer
-  },
-  mixins: [replyLinkPreview],
-  data: function () {
-    return {
-      doodles: ['♡', '☆', '❀', '✧', '⋆˚', '🌸'],
-      isPlayerVisible: false,
-      playerStartIndex: 0
-    }
-  },
-  computed: {
-    // Файлы поста для плеера: сначала картинки, потом видео (порядок совпадает с Media.vue)
-    playerFiles: function () {
-      const images = (this.images || []).map((image) => ({ type: 'image', link: image.link }))
-      const videos = (this.videos || []).map((video) => ({ type: 'video', link: video.link }))
+import { useReplyLinkPreview } from '../composables/use_reply_link_preview'
 
-      return [...images, ...videos]
-    }
-  },
-  methods: {
-    openReplyTarget: function (postId) {
-      // в превью threadId неизвестен — ведём на сам пост, страница треда
-      // сама редиректнет на корень с якорем
-      if (!this.threadId) {
-        this.$router.push('/thread/' + postId)
+const props = defineProps({
+  id: { type: Number, default: null },
+  poster: { type: String, default: null },
+  subject: { type: String, default: null },
+  datetime: { type: String, default: null },
+  message: { type: String, default: null },
+  images: { type: Array, default: () => [] },
+  youtubes: { type: Array, default: () => [] },
+  videos: { type: Array, default: () => [] },
+  isVerify: { type: Boolean, default: false },
+  isSticky: { type: Boolean, default: false },
+  isBlocked: { type: Boolean, default: false },
+  isBumpLimit: { type: Boolean, default: false },
+  repliesCount: { type: [Number, Boolean], default: false },
+  parentId: { type: [Boolean, Number], default: false },
+  board: { type: Object, default: null },
+  // id постов, ответивших на этот (строятся анализом треда при загрузке)
+  replyLinks: { type: Array, default: null },
+  // корневой тред — для перехода по ссылке-ответу
+  threadId: { type: Number, default: 0 },
+  // режим превью: без кнопок действий и вложенных превью
+  isPreview: { type: Boolean, default: false }
+})
 
-        return
-      }
+const router = useRouter()
+const replyMap = useTemplateRef('replyMap')
 
-      this.$router.push('/thread/' + this.threadId + '/#' + postId)
-    },
-    onMediaOpen: function (payload) {
-      // в режиме превью медиа только показываем, плеер не открываем
-      if (this.isPreview || !this.playerFiles.length) {
-        return
-      }
+const doodles = ['♡', '☆', '❀', '✧', '⋆˚', '🌸']
+const isPlayerVisible = ref(false)
+const playerStartIndex = ref(0)
 
-      const offset = payload.type === 'video' ? (this.images || []).length : 0
+const { hoveredPostId, onReplyLinkOver, onReplyLinkOut } = useReplyLinkPreview(replyMap)
 
-      this.playerStartIndex = Math.min(offset + payload.index, this.playerFiles.length - 1)
-      this.isPlayerVisible = true
-    }
-  },
-  props: {
-    id: Number,
-    poster: String,
-    subject: String,
-    datetime: String,
-    message: String,
-    images: Array,
-    youtubes: Array,
-    videos: Array,
-    isVerify: {
-      type: Boolean,
-      default: false
-    },
-    isSticky: {
-      type: Boolean,
-      default: false
-    },
-    isBlocked: {
-      type: Boolean,
-      default: false
-    },
-    isBumpLimit: {
-      type: Boolean,
-      default: false
-    },
-    repliesCount: {
-      type: [Number, Boolean],
-      default: false
-    },
-    parentId: {
-      type: [Boolean, Number],
-      default: false
-    },
-    board: Object,
-    // id постов, ответивших на этот (строятся анализом треда при загрузке)
-    replyLinks: {
-      type: Array,
-      default: null
-    },
-    // корневой тред — для перехода по ссылке-ответу
-    threadId: {
-      type: Number,
-      default: 0
-    },
-    // режим превью: без кнопок действий и вложенных превью
-    isPreview: {
-      type: Boolean,
-      default: false
-    }
+// Файлы поста для плеера: сначала картинки, потом видео (порядок совпадает с Media.vue)
+const playerFiles = computed(() => {
+  const images = props.images.map((image) => ({ type: 'image', link: image.link }))
+  const videos = props.videos.map((video) => ({ type: 'video', link: video.link }))
+
+  return [...images, ...videos]
+})
+
+const openReplyTarget = (postId) => {
+  // в превью threadId неизвестен — ведём на сам пост, страница треда
+  // сама редиректнет на корень с якорем
+  if (!props.threadId) {
+    router.push(`/thread/${postId}`)
+
+    return
   }
+
+  router.push(`/thread/${props.threadId}/#${postId}`)
+}
+
+const onMediaOpen = (payload) => {
+  // в режиме превью медиа только показываем, плеер не открываем
+  if (props.isPreview || !playerFiles.value.length) {
+    return
+  }
+
+  const offset = payload.type === 'video' ? props.images.length : 0
+
+  playerStartIndex.value = Math.min(offset + payload.index, playerFiles.value.length - 1)
+  isPlayerVisible.value = true
 }
 </script>
 

@@ -1,3 +1,5 @@
+import { ref } from 'vue'
+
 const STORAGE_KEY = 'umechan-theme'
 
 export const THEME = {
@@ -5,8 +7,9 @@ export const THEME = {
   DARK: 'dark'
 }
 
-function getInitialTheme() {
+const getInitialTheme = () => {
   const stored = localStorage.getItem(STORAGE_KEY)
+
   if (stored === THEME.DARK || stored === THEME.LIGHT) {
     return stored
   }
@@ -14,33 +17,38 @@ function getInitialTheme() {
   if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
     return THEME.DARK
   }
+
   return THEME.LIGHT
 }
 
-export default {
-  state: {
-    current: getInitialTheme()
-  },
-  init() {
-    this.applyTheme()
-  },
-  toggle() {
-    this.state.current = this.state.current === THEME.LIGHT ? THEME.DARK : THEME.LIGHT
-    this.save()
-    this.applyTheme()
-  },
-  set(theme) {
-    if (theme === THEME.DARK || theme === THEME.LIGHT) {
-      this.state.current = theme
-      this.save()
-      this.applyTheme()
-    }
-  },
-  save() {
-    localStorage.setItem(STORAGE_KEY, this.state.current)
-  },
-  applyTheme() {
-    document.documentElement.classList.remove('theme-light', 'theme-dark')
-    document.documentElement.classList.add(`theme-${this.state.current}`)
+// Реактивное состояние темы: единственный «стор», которому нужна реактивность
+export const theme = ref(getInitialTheme())
+
+const applyTheme = () => {
+  document.documentElement.classList.remove('theme-light', 'theme-dark')
+  document.documentElement.classList.add(`theme-${theme.value}`)
+}
+
+const save = () => {
+  localStorage.setItem(STORAGE_KEY, theme.value)
+}
+
+export const initTheme = () => {
+  applyTheme()
+}
+
+export const toggleTheme = () => {
+  theme.value = theme.value === THEME.LIGHT ? THEME.DARK : THEME.LIGHT
+  save()
+  applyTheme()
+}
+
+export const setTheme = (value) => {
+  if (value !== THEME.DARK && value !== THEME.LIGHT) {
+    return
   }
+
+  theme.value = value
+  save()
+  applyTheme()
 }

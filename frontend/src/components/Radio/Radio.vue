@@ -1,7 +1,7 @@
 <template>
   <RadioFrame ref="frame" :screen-active="isPlaying" @volume-change="changeVolume">
     <template #screen>
-      <audio class="radio-default-player" ref="audioPlayer" preload="none" :src="streamUrl">
+      <audio ref="audioPlayer" class="radio-default-player" preload="none" :src="streamUrl">
         Ваш браузер не поддерживает возможность воспроизведения аудио. Попробуйте слушать внешним
         плеером.
         <a :href="m3uUrl">Плейлист для внешнего плеера</a>
@@ -18,8 +18,8 @@
 
         <div class="radio-album-meta">
           <div class="radio-album-stars" role="img" :aria-label="`Оценка трека: ${stars} из 5`">
-            <span v-for="n in stars" :key="'filled-' + n" class="radio-star">★</span>
-            <span v-for="n in 5 - stars" :key="'empty-' + n" class="radio-star-empty">☆</span>
+            <span v-for="n in stars" :key="`filled-${n}`" class="radio-star">★</span>
+            <span v-for="n in 5 - stars" :key="`empty-${n}`" class="radio-star-empty">☆</span>
             <span class="radio-stars-value">{{ starsLabel }}</span>
           </div>
 
@@ -58,12 +58,14 @@
   </RadioFrame>
 </template>
 
-<script>
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount, useTemplateRef } from 'vue'
 import axios from 'axios'
+import { useToast } from 'buefy'
+
 import { formatDuration } from '../../utils/duration_formatter'
 import RadioFrame from '../RadioFrame.vue'
-
-const config = require('../../../config')
+import { baseUrl } from '../../config'
 
 // Заглушка: категории плейлистов не приходят из API — случайная подпись из набора
 // (в radio-scheduler есть плейлисты random/average/best/new/smart)
@@ -75,150 +77,150 @@ const PLAYLIST_CATEGORIES = [
   'ЛУЧШЕЕ ЗА НЕДЕЛЮ'
 ]
 
-function pickPlaylistCategory() {
-  return PLAYLIST_CATEGORIES[Math.floor(Math.random() * PLAYLIST_CATEGORIES.length)]
+const pickPlaylistCategory = () =>
+  PLAYLIST_CATEGORIES[Math.floor(Math.random() * PLAYLIST_CATEGORIES.length)]
+
+const toast = useToast()
+const frame = useTemplateRef('frame')
+const audioPlayer = useTemplateRef('audioPlayer')
+
+const title = ref('Включите воспроизведение для обновления информации')
+const artist = ref('')
+const streamUrl = `${baseUrl}/stream?bypass_cache_hack=${Date.now()}`
+const m3uUrl = `${baseUrl}/stream.m3u`
+const isPlaying = ref(false)
+let metadataInterval = null
+// Текущий уровень громкости (0–100); хранится общим значением в PhoneLayout
+const volume = ref(20)
+const trackId = ref(0)
+const estimate = ref(0)
+const duration = ref(1)
+// Заглушка категории плейлиста: случайный элемент набора,
+// перевыбирается при смене трека
+const playlistCategory = ref(pickPlaylistCategory())
+
+// Заглушка обложки: первая буква артиста, пока нет реальных обложек
+const artistInitial = computed(() => {
+  const artistName = artist.value.trim()
+
+  return artistName ? artistName.charAt(0).toUpperCase() : '♪'
+})
+
+// Рейтинг: estimate — суммарные секунды прослушивания всеми слушателями;
+// оценка = отношение прослушанных секунд к длительности трека (0–5 звёзд)
+const stars = computed(() => {
+  if (!duration.value) {
+    return 0
+  }
+
+  return Math.min(5, Math.max(0, Math.round(estimate.value / duration.value)))
+})
+
+const starsLabel = computed(() => {
+  if (!trackId.value || !duration.value) {
+    return '—'
+  }
+
+  return `${(estimate.value / duration.value).toFixed(1)}×`
+})
+
+const estimateTrack = (id, operator) => {
+  const data = {}
+
+  data['operator'] = operator
+
+  axios
+    .post(`${baseUrl}/metrics/tracks/${id}`, data, {
+      headers: { 'Content-type': 'application/json' }
+    })
+    .then(() => {
+      toast.open('Отправлено!')
+    })
+    .catch((error) => {
+      toast.open(`Ошибка: ${error}`)
+    })
 }
 
-export default {
-  name: 'Radio',
-  components: { RadioFrame },
-  data: function () {
-    return {
-      title: 'Включите воспроизведение для обновления информации',
-      artist: '',
-      listeners: 0,
-      streamUrl: `${config.icecast_url}/stream?bypass_cache_hack=${Date.now()}`,
-      m3uUrl: `${config.icecast_url}/stream.m3u`,
-      isPlaying: false,
-      metadataInterval: null,
-      // Текущий уровень громкости (0–100); хранится общим значением в PhoneLayout
-      volume: 20,
-      track_id: 0,
-      estimate: 0,
-      duration: 1,
-      // Заглушка категории плейлиста: случайный элемент набора,
-      // перевыбирается при смене трека
-      playlistCategory: pickPlaylistCategory()
-    }
-  },
-  computed: {
-    // Заглушка обложки: первая буква артиста, пока нет реальных обложек
-    artistInitial: function () {
-      const artist = (this.artist || '').trim()
+const updateMetadata = () => {
+  axios
+    .get(`${baseUrl}/metrics/info`)
+    .then(({ data }) => {
+      title.value = `${data.artist} - ${data.title}`
+      artist.value = data.artist
 
-      return artist ? artist.charAt(0).toUpperCase() : '♪'
-    },
-    // Рейтинг: estimate — суммарные секунды прослушивания всеми слушателями;
-    // оценка = отношение прослушанных секунд к длительности трека (0–5 звёзд)
-    stars: function () {
-      if (!this.duration) {
-        return 0
+      // Заглушка: при смене трека выбираем новую случайную категорию плейлиста
+      if (data.id !== trackId.value) {
+        playlistCategory.value = pickPlaylistCategory()
       }
 
-      return Math.min(5, Math.max(0, Math.round(this.estimate / this.duration)))
-    },
-    starsLabel: function () {
-      if (!this.track_id || !this.duration) {
-        return '—'
-      }
+      trackId.value = data.id
+      estimate.value = data.estimate
+      duration.value = data.duration
+    })
+    .catch((error) => {
+      toast.open(`Ошибка: ${error}`)
+    })
+}
 
-      return `${(this.estimate / this.duration).toFixed(1)}×`
-    }
-  },
-  methods: {
-    formatDuration: function (value) {
-      return formatDuration(value)
-    },
-    estimateTrack: function (track_id, operator) {
-      const data = {}
-      data['operator'] = operator
+const upvoteTrack = (event) => {
+  event.preventDefault()
 
-      axios
-        .post(`${config.base_url}/metrics/tracks/${track_id}`, data, {
-          headers: { 'Content-type': 'application/json' }
-        })
-        .then(() => {
-          this.$buefy.toast.open('Отправлено!')
-        })
-        .catch((error) => {
-          this.$buefy.toast.open(`Ошибка: ${error}`)
-        })
-    },
-    updateMetadata: function () {
-      axios
-        .get(`${config.base_url}/metrics/info`)
-        .then(({ data }) => {
-          this.title = `${data.artist} - ${data.title}`
-          this.artist = data.artist
+  if (!isPlaying.value) {
+    return
+  }
 
-          // Заглушка: при смене трека выбираем новую случайную категорию плейлиста
-          if (data.id !== this.track_id) {
-            this.playlistCategory = pickPlaylistCategory()
-          }
+  estimateTrack(trackId.value, 'plus')
+}
 
-          this.track_id = data.id
-          this.estimate = data.estimate
-          this.duration = data.duration
-        })
-        .catch((error) => {
-          this.$buefy.toast.open(`Ошибка: ${error}`)
-        })
-    },
-    upvoteTrack: function (event) {
-      event.preventDefault()
+const downvoteTrack = (event) => {
+  event.preventDefault()
 
-      if (!this.isPlaying) {
-        return
-      }
+  if (!isPlaying.value) {
+    return
+  }
 
-      this.estimateTrack(this.track_id, 'plus')
-    },
-    downvoteTrack: function (event) {
-      event.preventDefault()
+  estimateTrack(trackId.value, 'minus')
+}
 
-      if (!this.isPlaying) {
-        return
-      }
+const togglePlay = () => {
+  if (isPlaying.value) {
+    audioPlayer.value.pause()
+    clearInterval(metadataInterval)
+  }
 
-      this.estimateTrack(this.track_id, 'minus')
-    },
-    togglePlay: function () {
-      if (this.isPlaying) {
-        this.$refs.audioPlayer.pause()
-        clearInterval(this.metadataInterval)
-      }
+  if (!isPlaying.value) {
+    audioPlayer.value.play()
+    updateMetadata()
+    metadataInterval = setInterval(updateMetadata, 5000)
+  }
 
-      if (!this.isPlaying) {
-        this.$refs.audioPlayer.play()
-        this.updateMetadata()
-        this.metadataInterval = setInterval(() => this.updateMetadata(), 5000)
-      }
+  isPlaying.value = !isPlaying.value
+}
 
-      this.isPlaying = !this.isPlaying
-    },
-    changeVolume: function (value) {
-      // Значение громкости уже сохранено в PhoneLayout (общее для Radio и MediaPlayer),
-      // здесь только применяем его к аудио-плееру
-      this.volume = value
+const changeVolume = (value) => {
+  // Значение громкости уже сохранено в PhoneLayout (общее для Radio и MediaPlayer),
+  // здесь только применяем его к аудио-плееру
+  volume.value = value
 
-      if (this.$refs.audioPlayer) {
-        this.$refs.audioPlayer.volume = value / 100
-      }
-    },
-    init: function () {
-      // PhoneLayout отдаёт сохранённый уровень громкости через volume-change,
-      // но это происходит до montажа Radio — применяем значение сами
-      this.changeVolume(this.$refs.frame.getVolume())
-    }
-  },
-  mounted: function () {
-    this.init()
-  },
-  beforeDestroy: function () {
-    clearInterval(this.metadataInterval)
-    this.metadataInterval = null
+  if (audioPlayer.value) {
+    audioPlayer.value.volume = value / 100
   }
 }
+
+const init = () => {
+  // PhoneLayout отдаёт сохранённый уровень громкости через volume-change,
+  // но это происходит до монтирования Radio — применяем значение сами
+  changeVolume(frame.value.getVolume())
+}
+
+onMounted(() => {
+  init()
+})
+
+onBeforeUnmount(() => {
+  clearInterval(metadataInterval)
+  metadataInterval = null
+})
 </script>
 
 <style scoped>
@@ -256,11 +258,8 @@ export default {
   height: 56px;
   margin: -28px 0 0 -28px;
   border-radius: 50%;
-  background-image: radial-gradient(
-      circle at 50% 50%,
-      var(--color-surface-secondary) 0 15%,
-      transparent 16%
-    ),
+  background-image:
+    radial-gradient(circle at 50% 50%, var(--color-surface-secondary) 0 15%, transparent 16%),
     repeating-radial-gradient(circle at 50% 50%, var(--color-shadow) 0 1px, transparent 1px 4px),
     radial-gradient(circle at 50% 50%, var(--color-radio-cover-disc) 0 100%);
 }
@@ -398,7 +397,10 @@ export default {
   border-radius: 50%;
   background-color: var(--color-card-bg);
   border: 1px solid var(--color-tos-card-border);
-  transition: transform 0.15s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    transform 0.15s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .radio-button-play:hover,

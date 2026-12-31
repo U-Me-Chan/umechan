@@ -1,22 +1,22 @@
 import axios from 'axios'
 
-const config = require('../../config')
+import { baseUrl } from '../config'
 
-export const putTrackToQueue = (track_id) => {
-  return axios.put(config.base_url + '/radio/queue', { track_id: track_id })
+export const putTrackToQueue = (trackId) => {
+  return axios.put(`${baseUrl}/radio/queue`, { track_id: trackId })
 }
 
 export const getQueue = () => {
-  return axios.get(config.base_url + '/radio/queue')
+  return axios.get(`${baseUrl}/radio/queue`)
 }
 
-export const getTrackList = (offset, limit, artist_substr, title_substr) => {
-  return axios.get(config.base_url + '/radio/tracks', {
+export const getTrackList = (offset, limit, artistSubstr, titleSubstr) => {
+  return axios.get(`${baseUrl}/radio/tracks`, {
     params: {
-      offset: offset,
-      limit: limit,
-      artist_substr: artist_substr,
-      title_substr: title_substr
+      offset,
+      limit,
+      artist_substr: artistSubstr,
+      title_substr: titleSubstr
     }
   })
 }

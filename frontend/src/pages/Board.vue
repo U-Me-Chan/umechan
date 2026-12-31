@@ -15,40 +15,38 @@
     <hr v-if="isContentExist" />
 
     <b-pagination
-      class="board-paginator"
       v-if="isContentExist"
-      :total="count"
-      :current="current"
-      :per-page="perPage"
       v-model="current"
-      v-on:change="init"
-      rangeBefore="2"
-      rangeAfter="2"
+      class="board-paginator"
+      :total="count"
+      :per-page="perPage"
+      range-before="2"
+      range-after="2"
       order="is-centered"
       size="is-small"
-    >
-    </b-pagination>
+      @change="init"
+    />
 
     <div class="board-threads">
-      <section class="threads" v-for="post in threads" :key="post.id">
+      <section v-for="post in threads" :key="post.id" class="threads">
         <hr v-if="isContentExist" />
         <Thread
-          :board="post.board"
           :id="post.id"
+          :board="post.board"
           :poster="post.poster"
-          :isVerify="post.is_verify"
+          :is-verify="post.is_verify"
           :subject="post.subject"
-          :parentId="post.parent_id"
+          :parent-id="post.parent_id"
           :datetime="post.datetime"
           :message="post.truncated_message"
           :images="post.media.images"
           :youtubes="post.media.youtubes"
           :videos="post.media.videos"
           :replies="post.replies"
-          :repliesCount="post.replies_count"
-          :isBumpLimitReached="post.bump_limit_reached"
-          :isSticky="post.is_sticky"
-          :isBlocked="post.is_blocked"
+          :replies-count="post.replies_count"
+          :is-bump-limit-reached="post.bump_limit_reached"
+          :is-sticky="post.is_sticky"
+          :is-blocked="post.is_blocked"
           :reply-links="replyLinks"
         />
       </section>
@@ -57,152 +55,132 @@
     <hr v-if="isContentExist" />
 
     <b-pagination
-      class="board-paginator"
       v-if="isContentExist"
-      :total="count"
-      :current="current"
-      :per-page="perPage"
       v-model="current"
-      v-on:change="init"
-      rangeBefore="2"
-      rangeAfter="2"
+      class="board-paginator"
+      :total="count"
+      :per-page="perPage"
+      range-before="2"
+      range-after="2"
       order="is-centered"
       size="is-small"
-    >
-    </b-pagination>
+      @change="init"
+    />
 
     <hr v-if="isContentExist" />
   </div>
 </template>
 
-<script>
-import { bus } from '../bus'
+<script setup>
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
+import { useToast } from 'buefy'
+
 import Thread from '../components/Thread.vue'
 import Form from '../components/Form.vue'
 import { getBoardData } from '../api/boards'
 import { registerThread } from '../stores/post_registry'
 import { buildReplyLinks } from '../utils/reply_links'
+import { on, off, emit } from '../utils/event_bus'
 
-export default {
-  name: 'Board',
-  components: {
-    Thread,
-    Form
-  },
-  data: function () {
-    return {
-      tag: null,
-      name: '',
-      threads: [],
-      isFormVisible: false,
-      count: 0,
-      current: 1,
-      perPage: 20,
-      tags: [],
-      selectedTags: []
-    }
-  },
-  mounted: function () {
-    bus.$on('form:success', this.onFormSuccess)
-  },
-  created: function () {
-    this.tag = this.$route.params.tag
-    this.init()
+const route = useRoute()
+const toast = useToast()
 
-    bus.$on('board:updated', this.onBoardUpdated)
-  },
-  beforeDestroy: function () {
-    bus.$off('form:success', this.onFormSuccess)
-    bus.$off('board:updated', this.onBoardUpdated)
-  },
-  computed: {
-    title: function () {
-      return 'U III E : /' + this.tag
-    },
-    isContentExist: function () {
-      if (this.threads.length === 0) {
-        return false
-      }
+const tag = ref(route.params.tag)
+const threads = ref([])
+const isFormVisible = ref(false)
+const count = ref(0)
+const current = ref(1)
+const perPage = 20
 
-      return true
-    },
-    isMetaBoard: function () {
-      if (this.tag.search(/\+/) !== -1) {
-        return true
-      }
+const title = computed(() => `U III E : /${tag.value}`)
+const isContentExist = computed(() => threads.value.length > 0)
+const isMetaBoard = computed(() => tag.value.includes('+'))
 
-      return false
-    },
-    // анализ загруженных тредов: map id поста -> [id ответивших постов]
-    replyLinks: function () {
-      const posts = []
+// анализ загруженных тредов: map id поста -> [id ответивших постов]
+const replyLinks = computed(() => {
+  const posts = []
 
-      for (const thread of this.threads) {
-        posts.push(thread)
+  for (const thread of threads.value) {
+    posts.push(thread)
 
-        if (Array.isArray(thread.replies)) {
-          posts.push(...thread.replies)
-        }
-      }
-
-      return buildReplyLinks(posts)
-    }
-  },
-  methods: {
-    onFormSuccess: function () {
-      this.isFormVisible = false
-      this.init(0, true)
-    },
-    onBoardUpdated: function () {
-      this.init()
-    },
-    selectThread: function (id) {
-      this.$router.push('/thread/' + id)
-    },
-    init: function (page, no_cache = false) {
-      this.threads = []
-      var self = this
-      var offset = (this.current - 1) * this.perPage
-      bus.$emit('app.loader', [true])
-
-      const params = {
-        offset: offset,
-        limit: this.perPage,
-        no_board_list: true
-      }
-
-      if (no_cache) {
-        params.no_cache = true
-      }
-
-      getBoardData(this.tag, params)
-        .then((response) => {
-          self.count = response.data.payload.count
-          self.threads = response.data.payload.posts
-
-          // треды с ответами уже загружены — «карта ответов» по ним не дёргает сервер
-          ;(self.threads || []).forEach((thread) => registerThread(thread))
-          self.tag = self.$route.params.tag
-          self.name = response.data.payload.name
-          document.title = self.title
-          bus.$emit('app.loader', [false])
-        })
-        .catch(() => {
-          self.$buefy.toast.open('Произошла ошибка при запросе данных с сервера')
-          bus.$emit('app.loader', [false])
-        })
-    }
-  },
-  watch: {
-    $route: function (to, from) {
-      if (to.path !== from.path) {
-        this.tag = this.$route.params.tag
-        this.current = 1
-        this.init()
-      }
+    if (Array.isArray(thread.replies)) {
+      posts.push(...thread.replies)
     }
   }
+
+  return buildReplyLinks(posts)
+})
+
+const onFormSuccess = () => {
+  isFormVisible.value = false
+  init(0, true)
 }
+
+const onBoardUpdated = () => {
+  init()
+}
+
+// аргумент страницы передаётся b-pagination, но пагинация идёт по current
+const init = async (_page, noCache = false) => {
+  threads.value = []
+  const offset = (current.value - 1) * perPage
+
+  emit('app.loader', [true])
+
+  const params = {
+    offset,
+    limit: perPage,
+    no_board_list: true
+  }
+
+  if (noCache) {
+    params.no_cache = true
+  }
+
+  try {
+    const response = await getBoardData(tag.value, params)
+
+    count.value = response.data.payload.count
+    threads.value = response.data.payload.posts
+
+    // треды с ответами уже загружены — «карта ответов» по ним не дёргает сервер
+    for (const thread of threads.value || []) {
+      registerThread(thread)
+    }
+
+    tag.value = route.params.tag
+    document.title = title.value
+
+    emit('app.loader', [false])
+  } catch {
+    toast.open('Произошла ошибка при запросе данных с сервера')
+    emit('app.loader', [false])
+  }
+}
+
+watch(
+  () => route.path,
+  (to, from) => {
+    if (to !== from) {
+      tag.value = route.params.tag
+      current.value = 1
+      init()
+    }
+  }
+)
+
+onMounted(() => {
+  init()
+
+  on('form:success', onFormSuccess)
+  on('board:updated', onBoardUpdated)
+})
+
+onBeforeUnmount(() => {
+  off('form:success', onFormSuccess)
+  off('board:updated', onBoardUpdated)
+})
 </script>
 
 <style scoped>

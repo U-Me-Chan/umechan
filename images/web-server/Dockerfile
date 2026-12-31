@@ -8,12 +8,12 @@ ARG ICECAST_URL
 ARG BASE_URL
 ARG DEFAULT_POSTER
 ARG MAX_FILESIZE
-RUN echo "VUE_APP_API_URL=${API_URL}" > .env.production
-RUN echo "VUE_APP_FILESTORE_URL=${FILESTORE_URL}" >> .env.production
-RUN echo "VUE_APP_ICECAST_URL=${ICECAST_URL}" >> .env.production
-RUN echo "VUE_APP_BASE_URL=${BASE_URL}" >> .env.production
-RUN echo "VUE_APP_DEFAULT_POSTER=${DEFAULT_POSTER}" >> .env.production
-RUN echo "VUE_APP_MAX_FILESIZE=${MAX_FILESIZE}" >> .env.production
+RUN echo "VITE_API_URL=${API_URL}" > .env.production
+RUN echo "VITE_FILESTORE_URL=${FILESTORE_URL}" >> .env.production
+RUN echo "VITE_ICECAST_URL=${ICECAST_URL}" >> .env.production
+RUN echo "VITE_BASE_URL=${BASE_URL}" >> .env.production
+RUN echo "VITE_DEFAULT_POSTER=${DEFAULT_POSTER}" >> .env.production
+RUN echo "VITE_MAX_FILESIZE=${MAX_FILESIZE}" >> .env.production
 RUN npm i && npm run build
 
 FROM nginx:alpine AS base

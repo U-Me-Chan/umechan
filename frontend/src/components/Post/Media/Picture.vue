@@ -3,21 +3,20 @@
     class="media-picture"
     role="button"
     tabindex="0"
-    @click="$emit('open')"
-    @keydown.enter="$emit('open')"
+    @click="emit('open')"
+    @keydown.enter="emit('open')"
   >
     <img :src="previewUrl" />
   </div>
 </template>
 
-<script>
-export default {
-  name: 'Picture',
-  props: {
-    originalUrl: String,
-    previewUrl: String
-  }
-}
+<script setup>
+defineProps({
+  originalUrl: { type: String, default: null },
+  previewUrl: { type: String, default: null }
+})
+
+const emit = defineEmits(['open'])
 </script>
 
 <style scoped>
@@ -28,7 +27,9 @@ export default {
   padding: 8px 8px 22px;
   border-radius: 6px;
   transform: rotate(-1.5deg);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .media-picture:hover {

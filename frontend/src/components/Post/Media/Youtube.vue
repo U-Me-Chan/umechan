@@ -8,14 +8,11 @@
   </a>
 </template>
 
-<script>
-export default {
-  name: 'Youtube',
-  props: {
-    originalUrl: String,
-    previewUrl: String
-  }
-}
+<script setup>
+defineProps({
+  originalUrl: { type: String, default: null },
+  previewUrl: { type: String, default: null }
+})
 </script>
 
 <style scoped>
@@ -25,7 +22,9 @@ export default {
   display: inline-block;
   border-radius: 12px;
   box-shadow: 0 4px 12px var(--color-shadow);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .media-youtube:hover {

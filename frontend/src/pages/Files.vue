@@ -5,106 +5,106 @@
     </div>
 
     <b-pagination
+      v-model="current"
       :total="count"
-      :current="current"
       :per-page="perPage"
       :page-input="true"
-      v-model="current"
-      v-on:change="changePage"
       order="is-centered"
       size="is-small"
-    >
-    </b-pagination>
+      @change="changePage"
+    />
 
     <div class="files">
       <File
+        v-for="file in files"
+        :key="file.name"
         :name="file.name"
         :original="file.original"
         :thumbnail="file.thumbnail"
-        :postIds="file.post_ids"
-        v-for="file in files"
-        :key="file.name"
+        :post-ids="file.post_ids"
       />
     </div>
 
     <b-pagination
+      v-model="current"
       :total="count"
-      :current="current"
       :per-page="perPage"
       :page-input="true"
-      v-model="current"
-      v-on:change="changePage"
       order="is-centered"
       size="is-small"
-    >
-    </b-pagination>
+      @change="changePage"
+    />
   </div>
 </template>
 
-<script>
-import { bus } from '../bus'
+<script setup>
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
 import File from '../components/Admin/File.vue'
 import { getFiles } from '../api/files'
+import { on, off, emit } from '../utils/event_bus'
 
-export default {
-  components: {
-    File
-  },
-  data: function () {
-    return {
-      files: [],
-      count: 0,
-      current: 1,
-      perPage: 6
-    }
-  },
-  created: function () {
-    this.init()
+const route = useRoute()
+const router = useRouter()
 
-    bus.$on('files.file.deleted', this.onFileDeleted)
-  },
-  beforeDestroy: function () {
-    bus.$off('files.file.deleted', this.onFileDeleted)
-  },
-  methods: {
-    onFileDeleted: function () {
-      this.getFiles(this.current)
-    },
-    changePage: function (page) {
-      this.$router.push('/admin/files/' + page)
-    },
-    init: function () {
-      this.getFiles(this.current)
-    },
-    getFiles: function (page) {
-      var self = this
-      bus.$emit('app.loader', [true])
+const files = ref([])
+const count = ref(0)
+const currentPage = () => Number(route.params.page ?? 1)
+const current = ref(currentPage())
+const perPage = 6
 
-      var offset = page - 1
-      offset = offset * this.perPage
+const onFileDeleted = () => {
+  getFilesFromApi(current.value)
+}
 
-      getFiles({
-        offset: offset,
-        limit: this.perPage
-      })
-        .then((response) => {
-          self.files = response.data.files
-          self.count = response.data.count
-          bus.$emit('app.loader', [false])
-        })
-        .catch(() => {
-          bus.$emit('app.loader', [false])
-        })
-    }
-  },
-  watch: {
-    $route: function (to, from) {
-      if (to.path !== from.path) {
-        this.init()
-      }
-    }
+const changePage = (page) => {
+  router.push(`/admin/files/${page}`)
+}
+
+const getFilesFromApi = async (page) => {
+  emit('app.loader', [true])
+
+  const offset = (page - 1) * perPage
+
+  try {
+    const response = await getFiles({
+      offset,
+      limit: perPage
+    })
+
+    files.value = response.data.files
+    count.value = response.data.count
+
+    emit('app.loader', [false])
+  } catch {
+    emit('app.loader', [false])
   }
 }
+
+const init = () => {
+  current.value = currentPage()
+  getFilesFromApi(current.value)
+}
+
+watch(
+  () => route.path,
+  (to, from) => {
+    if (to !== from) {
+      init()
+    }
+  }
+)
+
+onMounted(() => {
+  init()
+
+  on('files.file.deleted', onFileDeleted)
+})
+
+onBeforeUnmount(() => {
+  off('files.file.deleted', onFileDeleted)
+})
 </script>
 
 <style scoped>

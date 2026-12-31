@@ -1,5 +1,5 @@
 <template>
-  <PhoneLayout ref="layout" class="media-frame" @volume-change="$emit('volume-change', $event)">
+  <PhoneLayout ref="layout" class="media-frame" @volume-change="emit('volume-change', $event)">
     <template #screen>
       <slot name="screen"></slot>
     </template>
@@ -10,19 +10,19 @@
   </PhoneLayout>
 </template>
 
-<script>
+<script setup>
+import { useTemplateRef } from 'vue'
+
 import PhoneLayout from './PhoneLayout.vue'
 
-export default {
-  name: 'MediaFrame',
-  components: { PhoneLayout },
-  methods: {
-    // Прокси к PhoneLayout: текущий (сохранённый) уровень громкости 0–100
-    getVolume() {
-      return this.$refs.layout.getVolume()
-    }
-  }
-}
+const emit = defineEmits(['volume-change'])
+
+const layout = useTemplateRef('layout')
+
+// Прокси к PhoneLayout: текущий (сохранённый) уровень громкости 0–100
+const getVolume = () => layout.value.getVolume()
+
+defineExpose({ getVolume })
 </script>
 
 <style scoped>
@@ -33,7 +33,7 @@ export default {
   --phone-screen-bg: #000;
 }
 
-.media-frame ::v-deep .phone-screen {
+.media-frame :deep(.phone-screen) {
   padding: 8px;
 }
 
@@ -49,23 +49,23 @@ export default {
     margin-bottom: 0;
   }
 
-  .media-frame ::v-deep .phone-screen {
+  .media-frame :deep(.phone-screen) {
     flex: 1;
     /* Разрешаем экрану сжиматься — иначе контент раздвинет корпус */
     min-height: 0;
   }
 
   /* Медиа вписывается в уже заданную высоту экрана */
-  .media-frame ::v-deep .media-screen {
+  .media-frame :deep(.media-screen) {
     height: 100%;
   }
 
-  .media-frame ::v-deep .file-image,
-  .media-frame ::v-deep .file-video {
+  .media-frame :deep(.file-image),
+  .media-frame :deep(.file-video) {
     max-height: 100%;
   }
 
-  .media-frame ::v-deep .media-empty {
+  .media-frame :deep(.media-empty) {
     min-height: 0;
   }
 }
