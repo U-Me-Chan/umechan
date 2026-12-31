@@ -14,7 +14,7 @@
         <span v-if="isUserTag(tag)" class="tag-remove" title="Удалить тег" @click="onRemoveTag(tag)">×</span>
       </span>
       <div class="tag-add">
-        <input v-model="newTag" type="text" placeholder="user:категория" />
+        <input v-model="newTag" type="text" placeholder="категория" />
         <button @click="onAddTag">добавить</button>
       </div>
     </div>
@@ -53,8 +53,8 @@ const isUserTag = (tag) => tag.startsWith('user:')
 const onAddTag = () => {
   const tag = newTag.value.trim()
 
-  if (!tag.startsWith('user:') || tag === 'user:') {
-    toast.open('Пользовательский тег должен иметь вид user:категория')
+  if (tag === '') {
+    toast.open('Введите название тега')
     return
   }
 
