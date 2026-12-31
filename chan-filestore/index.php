@@ -13,6 +13,8 @@ use IH\Controllers\DeleteFile;
 use IH\Controllers\AddFileTag;
 use IH\Controllers\RemoveFileTag;
 use IH\Controllers\GetSupportedMimetypes;
+use IH\Controllers\GetTagsList;
+use IH\Controllers\SearchFilesByTags;
 use IH\FileRepository;
 use IH\FileMetaRepository;
 use IH\Services\Files;
@@ -69,6 +71,8 @@ if (PHP_SAPI == 'cli') {
 $r = new Router();
 
 $r->addRoute('GET', '/filestore/mimetypes', new GetSupportedMimetypes());
+$r->addRoute('GET', '/filestore/tags', new GetTagsList($files_service));
+$r->addRoute('GET', '/filestore/files/search', new SearchFilesByTags($files_service));
 $r->addRoute('GET', '/filestore/files', new GetFilelist($files_service));
 $r->addRoute('POST', '/filestore', new UploadFile($files_service));
 $r->addRoute('DELETE', '/filestore/files/{id:[0-9a-z\.]+}', new DeleteFile($_ENV['ADMINISTRATOR_KEY'], $files_service));

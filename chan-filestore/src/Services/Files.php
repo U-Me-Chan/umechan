@@ -20,6 +20,9 @@ class Files
     private const USER_TAG_PREFIX = 'user:';
     private const MAX_TAG_CONTENT_LENGTH = 255;
 
+    // Имя тега в базе — не длиннее 260 символов (лимит колонки tags.name)
+    private const MAX_TAG_NAME_LENGTH = 260;
+
     // Префиксы системных тегов — проставляются системой, через API пользователя недоступны
     private const TYPE_TAG_PREFIX   = 'type:';
     private const RATING_TAG_PREFIX = 'rating:';
@@ -39,6 +42,38 @@ class Files
     public function getFileList(int $offset = 0, int $limit = 20): FileCollection
     {
         return $this->file_repository->findMany(['offset' => $offset, 'limit' => $limit]);
+    }
+
+    /**
+     * Список тегов с количеством файлов, отсортированный по убыванию counts.
+     *
+     * @return list<array{name: string, file_count: int}>
+     */
+    public function getTagList(): array
+    {
+        return $this->file_meta_repository->getTagsList();
+    }
+
+    /**
+     * Поиск файлов по тегам: включаемые теги пересекаются (AND),
+     * теги с префиксом '!' исключаются из результатов.
+     *
+     * Формат строки — теги через запятую: 'user:катя,type:image,!rating:nsfw'.
+     * Тег используется точно, как введён (без автодополнения префикса): в базе
+     * могут встретиться теги и с префиксами, и без них (legacy-данные),
+     * угадывать префикс нельзя.
+     *
+     * @throws InvalidTag Если один из тегов не прошёл валидацию или список пуст
+     */
+    public function searchFiles(string $tags_query, int $offset = 0, int $limit = 20): FileCollection
+    {
+        [$include, $exclude] = $this->parseSearchTags($tags_query);
+
+        if ($include === [] && $exclude === []) {
+            throw new InvalidTag();
+        }
+
+        return $this->file_repository->searchByTags($include, $exclude, $offset, $limit);
     }
 
     public function rebuildThumbnailFile(File $file): void
@@ -211,5 +246,61 @@ class Files
         }
 
         return self::USER_TAG_PREFIX . $content;
+    }
+
+    /**
+     * Разобрать строку поиска по тегам: 'user:катя,!type:video' → [[user:катя], [type:video]].
+     * Пустые элементы пропускаются, дубликаты схлопываются.
+     *
+     * @return array{0: string[], 1: string[]} Включаемые и исключаемые теги
+     *
+     * @throws InvalidTag
+     */
+    private function parseSearchTags(string $tags_query): array
+    {
+        /** @var string[] $include */
+        $include = [];
+        /** @var string[] $exclude */
+        $exclude = [];
+
+        foreach (explode(',', $tags_query) as $item) {
+            $item = trim($item);
+
+            if ($item === '') {
+                continue;
+            }
+
+            // Исключение — один leading '!'; последующие '!' уже часть тега
+            $is_exclude = str_starts_with($item, '!');
+            $tag = $is_exclude ? substr($item, 1) : $item;
+
+            $tag = $this->validateSearchTag($tag);
+
+            if ($is_exclude) {
+                $exclude[] = $tag;
+            } else {
+                $include[] = $tag;
+            }
+        }
+
+        return [
+            array_values(array_unique($include)),
+            array_values(array_unique($exclude))
+        ];
+    }
+
+    /**
+     * Тег поиска проверяется на пустоту и лимит длины колонки tags.name;
+     * содержимое используется как есть.
+     *
+     * @throws InvalidTag
+     */
+    private function validateSearchTag(string $tag): string
+    {
+        if ($tag === '' || mb_strlen($tag) > self::MAX_TAG_NAME_LENGTH) {
+            throw new InvalidTag();
+        }
+
+        return $tag;
     }
 }

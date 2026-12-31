@@ -279,4 +279,48 @@ class FileMetaRepositoryTest extends TestCase
 
         $this->assertEquals([], $this->repository->getTags('1q2w.jpeg'));
     }
+
+    public function testGetTagsListCastsCountsAndRequestsOrdering(): void
+    {
+        /** @var list<array{table: string, columns: mixed, where: mixed}> $select_calls */
+        $select_calls = [];
+
+        /** @var MockObject|Medoo */
+        $db = $this->createMock(Medoo::class);
+
+        $db->method('select')->willReturnCallback(
+            function (string $table, $columns, $where = null) use (&$select_calls) {
+                $select_calls[] = ['table' => $table, 'columns' => $columns, 'where' => $where];
+
+                return [
+                    ['name' => 'type:image', 'file_count' => 10],
+                    ['name' => 'user:катя', 'file_count' => '3']
+                ];
+            }
+        );
+
+        $repository = new FileMetaRepository($db);
+
+        $tags = $repository->getTagsList();
+
+        // Счётчики приводятся к int, порядок задаётся запросом, а не кодом
+        $this->assertEquals(
+            [
+                ['name' => 'type:image', 'file_count' => 10],
+                ['name' => 'user:катя', 'file_count' => 3]
+            ],
+            $tags
+        );
+
+        $this->assertSame('tags', $select_calls[0]['table']);
+        $this->assertSame(['name', 'file_count'], $select_calls[0]['columns']);
+        $this->assertSame(['ORDER' => ['file_count' => 'DESC', 'name' => 'ASC']], $select_calls[0]['where']);
+    }
+
+    public function testGetTagsListOnEmptyTable(): void
+    {
+        $this->mockSelect([]);
+
+        $this->assertEquals([], $this->repository->getTagsList());
+    }
 }

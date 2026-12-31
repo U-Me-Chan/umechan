@@ -180,6 +180,38 @@ class FileMetaRepository
     }
 
     /**
+     * Список всех тегов с количеством файлов, отсортированный по убыванию counts.
+     * При равных счётчиках сортировка по имени — стабильный порядок для пагинации UI.
+     *
+     * @return list<array{name: string, file_count: int}>
+     */
+    public function getTagsList(): array
+    {
+        /** @var list<array{name: string, file_count: int|string}> $rows */
+        $rows = $this->db->select(
+            'tags',
+            ['name', 'file_count'],
+            ['ORDER' => ['file_count' => 'DESC', 'name' => 'ASC']]
+        );
+
+        if (empty($rows)) {
+            return [];
+        }
+
+        /** @var list<array{name: string, file_count: int}> $tags */
+        $tags = [];
+
+        foreach ($rows as $row) {
+            $tags[] = [
+                'name'       => $row['name'],
+                'file_count' => (int) $row['file_count']
+            ];
+        }
+
+        return $tags;
+    }
+
+    /**
      * @return string[] Отсортированный список тегов файла (системные и пользовательские)
      */
     public function getTags(string $name): array

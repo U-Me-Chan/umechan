@@ -1,51 +1,132 @@
 <template>
-  <div class="file-list">
+  <div class="files-page">
     <div class="files-header">
       <h1 class="y2k-heading">Files ✦</h1>
     </div>
 
-    <b-pagination
-      v-model="current"
-      :total="count"
-      :per-page="perPage"
-      :page-input="true"
-      order="is-centered"
-      size="is-small"
-      @change="changePage"
-    />
+    <!-- Макет в стиле danbooru: сайдбар фильтров слева, сетка файлов справа -->
+    <div class="files-layout">
+      <!-- ===== Сайдбар фильтров ===== -->
+      <aside class="filters-sidebar">
+        <div class="sidebar-block">
+          <button class="sidebar-toggle" @click="tagsVisible = !tagsVisible">
+            <span class="sidebar-title">Теги</span>
+            <span class="sidebar-toggle-arrow">{{ tagsVisible ? '▾' : '▸' }}</span>
+          </button>
 
-    <div class="files">
-      <File
-        v-for="file in files"
-        :key="file.name"
-        :name="file.name"
-        :original="file.original"
-        :thumbnail="file.thumbnail"
-        :post-ids="file.post_ids"
-        :size="file.size"
-        :hash="file.hash"
-        :tags="file.tags"
-      />
+          <div v-if="tagsVisible" class="sidebar-tags-body">
+            <input
+              v-model="tagSearch"
+              class="sidebar-search"
+              type="text"
+              placeholder="Поиск тега…"
+            />
+
+            <div class="tag-list">
+              <button
+                v-for="tag in visibleTags"
+                :key="tag.name"
+                class="tag-row"
+                :class="{
+                  'tag-row--included': isIncluded(tag.name),
+                  'tag-row--excluded': isExcluded(tag.name)
+                }"
+                title="Клик — включить тег в поиск; повторный клик — исключить (!); третий — убрать"
+                @click="toggleTag(tag.name)"
+              >
+                <span class="tag-row-mark">
+                  <template v-if="isIncluded(tag.name)">+</template>
+                  <template v-else-if="isExcluded(tag.name)">!</template>
+                </span>
+                <span class="tag-row-name">{{ tag.name }}</span>
+                <span class="tag-row-count">{{ tag.file_count }}</span>
+              </button>
+
+              <div v-if="visibleTags.length === 0" class="sidebar-empty">Теги не найдены</div>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="selectedTags.length > 0" class="sidebar-block">
+          <div class="sidebar-title">Активный фильтр</div>
+          <div class="active-tags">
+            <span
+              v-for="tag in selectedTags"
+              :key="tag"
+              class="active-tag"
+              title="Убрать из фильтра"
+              @click="removeTag(tag)"
+            >
+              {{ tag }} ×
+            </span>
+          </div>
+          <button class="sidebar-reset" @click="clearTags">Сбросить фильтр</button>
+        </div>
+
+        <div class="sidebar-block sidebar-stats">
+          <span class="sidebar-title">Всего файлов</span>
+          <span class="sidebar-count">{{ count }}</span>
+        </div>
+      </aside>
+
+      <!-- ===== Основная область: список файлов ===== -->
+      <section class="files-content">
+        <b-pagination
+          v-model="current"
+          :total="count"
+          :per-page="perPage"
+          :page-input="true"
+          order="is-centered"
+          size="is-small"
+          @change="changePage"
+        />
+
+        <div class="files-grid">
+          <FileCard
+            v-for="file in files"
+            :key="file.name"
+            :name="file.name"
+            :thumbnail="file.thumbnail"
+            :size="file.size"
+            :post-ids="file.post_ids"
+            @select="openFile(file)"
+          />
+
+          <div v-if="files.length === 0 && !isLoading" class="files-empty">Файлы не найдены</div>
+        </div>
+
+        <b-pagination
+          v-model="current"
+          :total="count"
+          :per-page="perPage"
+          :page-input="true"
+          order="is-centered"
+          size="is-small"
+          @change="changePage"
+        />
+      </section>
     </div>
 
-    <b-pagination
-      v-model="current"
-      :total="count"
-      :per-page="perPage"
-      :page-input="true"
-      order="is-centered"
-      size="is-small"
-      @change="changePage"
-    />
+    <!-- ===== PhoneFrame с открытым файлом ===== -->
+    <b-modal v-model="isFrameVisible" custom-class="file-frame-modal" :can-close="true">
+      <FileFrame
+        v-if="selectedFile"
+        :files="files"
+        :start-index="selectedFileIndex"
+        @deleted="closeFrame"
+        @tag-click="onFrameTagClick"
+      />
+    </b-modal>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import File from '../components/Admin/File.vue'
-import { getFiles } from '../api/files'
+import FileCard from '../components/Admin/FileCard.vue'
+import FileFrame from '../components/Admin/FileFrame.vue'
+import { getFiles, getTagsList, searchFiles } from '../api/files'
 import { on, off, emit } from '../utils/event_bus'
 
 const route = useRoute()
@@ -53,35 +134,147 @@ const router = useRouter()
 
 const files = ref([])
 const count = ref(0)
+const isLoading = ref(false)
 const currentPage = () => Number(route.params.page ?? 1)
 const current = ref(currentPage())
-const perPage = 6
+const perPage = 20 // бэкенд filestore ограничивает limit поиска значением 20
+
+// Открытый файл (PhoneFrame в модальном окне) — листается по списку files
+const selectedFile = ref(null)
+const selectedFileIndex = ref(0)
+const isFrameVisible = ref(false)
+
+// Видимость списка тегов в сайдбаре (на мобильных скрыт по умолчанию)
+const isMobileViewport = () => window.matchMedia('(max-width: 768px)').matches
+const tagsVisible = ref(!isMobileViewport())
+
+// Список тегов с количеством файлов (сортировка — на бэкенде)
+const tagsList = ref([])
+
+// Поиск по названию тега в сайдбаре (не влияет на выборку)
+const tagSearch = ref('')
+
+// Активный фильтр: теги через запятую, '!' — исключение
+const selectedTags = ref([])
+
+const visibleTags = computed(() => {
+  const query = tagSearch.value.trim().toLowerCase()
+
+  if (query === '') {
+    return tagsList.value
+  }
+
+  return tagsList.value.filter((tag) => tag.name.toLowerCase().includes(query))
+})
+
+const isIncluded = (name) => selectedTags.value.includes(name)
+const isExcluded = (name) => selectedTags.value.includes('!' + name)
+
+// Цикл состояний тега: нейтральный → включён → исключён → нейтральный
+const toggleTag = (name) => {
+  if (isIncluded(name)) {
+    selectedTags.value = selectedTags.value.filter((tag) => tag !== name)
+    selectedTags.value.push('!' + name)
+  } else if (isExcluded(name)) {
+    selectedTags.value = selectedTags.value.filter((tag) => tag !== '!' + name)
+  } else {
+    selectedTags.value.push(name)
+  }
+
+  applyFilter()
+}
+
+const removeTag = (tag) => {
+  selectedTags.value = selectedTags.value.filter((item) => item !== tag)
+  applyFilter()
+}
+
+const clearTags = () => {
+  selectedTags.value = []
+  applyFilter()
+}
+
+const applyFilter = () => {
+  goToPage(1)
+}
+
+const openFile = (file) => {
+  selectedFile.value = file
+  selectedFileIndex.value = files.value.findIndex((item) => item.name === file.name)
+  isFrameVisible.value = true
+}
+
+const closeFrame = () => {
+  isFrameVisible.value = false
+  selectedFile.value = null
+  selectedFileIndex.value = 0
+}
+
+// Клик по тегу в модалке просмотра — тот же фильтр, что и в сайдбаре
+const onFrameTagClick = (tag) => {
+  toggleTag(tag)
+}
 
 const onFileDeleted = () => {
   getFilesFromApi(current.value)
 }
 
 const changePage = (page) => {
-  router.push(`/admin/files/${page}`)
+  goToPage(page)
+}
+
+// Единая точка перехода между страницами.
+// URL — источник правды, но push на текущий же путь vue-router игнорирует
+// (watcher route.path не сработает), поэтому загрузка идёт напрямую,
+// а URL синхронизируется отдельно.
+const goToPage = (page) => {
+  const targetPath = page === 1 ? '/admin/files' : `/admin/files/${page}`
+
+  if (route.path !== targetPath) {
+    router.push(targetPath)
+  }
+
+  current.value = page
+  getFilesFromApi(page)
 }
 
 const getFilesFromApi = async (page) => {
+  isLoading.value = true
   emit('app.loader', [true])
 
   const offset = (page - 1) * perPage
 
   try {
-    const response = await getFiles({
-      offset,
-      limit: perPage
-    })
+    // При активном фильтре — поиск по тегам, иначе обычный список
+    const response =
+      selectedTags.value.length > 0
+        ? await searchFiles({
+            tags: selectedTags.value.join(','),
+            offset,
+            limit: perPage
+          })
+        : await getFiles({
+            offset,
+            limit: perPage
+          })
 
     files.value = response.data.files
     count.value = response.data.count
-
-    emit('app.loader', [false])
   } catch {
+    // Список не загрузился — оставим предыдущее состояние
+  } finally {
+    isLoading.value = false
     emit('app.loader', [false])
+  }
+}
+
+const getTagsFromApi = async () => {
+  try {
+    const response = await getTagsList()
+
+    tagsList.value = response.data.tags
+  } catch {
+    // Список тегов не критичен для страницы — оставим сайдбар фильтров пустым
   }
 }
 
@@ -90,17 +283,26 @@ const init = () => {
   getFilesFromApi(current.value)
 }
 
+// init() используется только при монтировании
+
+// Реакция на внешнюю навигацию (кнопки назад/вперёд, ручной URL):
+// грузим страницу только если она отличается от уже загруженной,
+// иначе собственные router.push из goToPage вызвали бы двойной запрос
 watch(
   () => route.path,
-  (to, from) => {
-    if (to !== from) {
-      init()
+  () => {
+    const page = currentPage()
+
+    if (page !== current.value) {
+      current.value = page
+      getFilesFromApi(page)
     }
   }
 )
 
 onMounted(() => {
   init()
+  getTagsFromApi()
 
   on('files.file.deleted', onFileDeleted)
 })
@@ -121,14 +323,241 @@ onBeforeUnmount(() => {
   transform: rotate(-1.5deg);
 }
 
-.files {
+/* ===== Двухколоночный макет: фильтры | файлы ===== */
+.files-layout {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0 20px 20px;
+  align-items: flex-start;
 }
 
-.theme-dark .file-list .box {
+/* ===== Сайдбар фильтров ===== */
+.filters-sidebar {
+  flex: 0 0 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  position: sticky;
+  top: 12px;
+}
+
+.sidebar-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  border: none;
+  background-color: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sidebar-toggle-arrow {
+  font-size: 0.85em;
+  color: var(--color-text-secondary);
+}
+
+.sidebar-tags-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-title {
+  font-size: 0.8em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.sidebar-search {
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--color-input-border);
+  background-color: var(--color-input-bg);
+  color: var(--color-input-text);
+}
+
+.tag-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.tag-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--color-text);
+  font-size: 0.9em;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.tag-row:hover {
   background-color: var(--color-card-bg);
+}
+
+.tag-row--included {
+  background-color: var(--color-tag-info-bg);
+  color: var(--color-tag-info-text);
+}
+
+.tag-row--excluded {
+  color: var(--color-text-secondary);
+  text-decoration: line-through;
+}
+
+.tag-row-mark {
+  font-weight: 700;
+  min-width: 10px;
+}
+
+.tag-row-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-row-count {
+  opacity: 0.6;
+  font-size: 0.85em;
+}
+
+.sidebar-empty {
+  color: var(--color-text-secondary);
+  font-size: 0.85em;
+}
+
+.active-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.9em;
+}
+
+.active-tag {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background-color: var(--color-card-bg);
+  cursor: pointer;
+}
+
+.active-tag:hover {
+  background-color: var(--color-tag-info-bg);
+}
+
+.sidebar-reset {
+  border: none;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--color-link);
+  font-size: 0.9em;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sidebar-stats {
+  border-top: 1px solid var(--color-border);
+  padding-top: 8px;
+}
+
+.sidebar-count {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  font-size: 1.4em;
+}
+
+/* ===== Сетка файлов ===== */
+.files-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.files-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.files-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--color-text-secondary);
+  padding: 20px;
+}
+
+/* ===== Модалка с PhoneFrame: на ПК растянута на всю высоту и ширину экрана ===== */
+.file-frame-modal :deep(.animation-content) {
+  height: 100vh;
+  height: 100dvh;
+  width: 100vw;
+  max-width: 100vw;
+  margin: 0;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+/* Телефон внутри модалки занимает всю высоту и ширину */
+.file-frame-modal :deep(.file-frame) {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.file-frame-modal :deep(.phone-screen) {
+  flex: 1;
+  min-height: 0;
+}
+
+.file-frame-modal :deep(.frame-media) {
+  max-height: 100%;
+}
+
+/* Мобильные: сайдбар уходит наверх, фильтры перед списком */
+@media (max-width: 768px) {
+  .files-layout {
+    flex-direction: column;
+  }
+
+  .filters-sidebar {
+    flex-basis: auto;
+    width: 100%;
+    position: static;
+  }
+}
+
+.theme-dark .filters-sidebar {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.theme-dark .tag-row {
   color: var(--color-text);
 }
 </style>

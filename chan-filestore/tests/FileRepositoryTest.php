@@ -161,4 +161,117 @@ class FileRepositoryTest extends TestCase
             $posts
         );
     }
+
+    public function testSearchByTags(): void
+    {
+        /** @var MockObject|\PDOStatement */
+        $count_stmt = $this->createMock(\PDOStatement::class);
+        $count_stmt->method('fetch')->willReturn(['cnt' => 2]);
+
+        /** @var MockObject|\PDOStatement */
+        $names_stmt = $this->createMock(\PDOStatement::class);
+        $names_stmt->method('fetchAll')->willReturn([
+            ['name' => '1q2w3e4r.jpeg'],
+            ['name' => '1q2w3e4r.webm'],
+        ]);
+
+        /** @var MockObject|\PDOStatement */
+        $posts_stmt = $this->createMock(\PDOStatement::class);
+        $posts_stmt->method('fetchAll')->willReturn([
+            ['file_name' => '1q2w3e4r.jpeg', 'post_ids' => '1'],
+            ['file_name' => '1q2w3e4r.webm', 'post_ids' => null],
+        ]);
+
+        /** @var list<MockObject|\PDOStatement> $statements */
+        $statements = [$count_stmt, $names_stmt, $posts_stmt];
+
+        /** @var list<array{query: string, map: array<string, string|int>}> $calls */
+        $calls = [];
+
+        $this->db->method('query')->willReturnCallback(
+            function (string $query, array $map = []) use (&$statements, &$calls) {
+                $calls[] = ['query' => $query, 'map' => $map];
+
+                return array_shift($statements);
+            }
+        );
+
+        $this->db->method('quote')->willReturnCallback(static fn(string $value): string => "'" . $value . "'");
+
+        $this->file_meta_repository->method('findMetaForNames')->willReturn([
+            '1q2w3e4r.jpeg' => [
+                'size' => 1024,
+                'hash' => str_repeat('a', 64),
+                'tags' => ['type:image', 'user:катя']
+            ],
+            '1q2w3e4r.webm' => [
+                'size' => 2048,
+                'hash' => str_repeat('b', 64),
+                'tags' => ['type:video']
+            ],
+        ]);
+
+        $collection = $this->file_repository->searchByTags(['user:катя', 'type:image'], ['rating:nsfw'], 0, 2);
+
+        $this->assertEquals(2, $collection->count);
+        $this->assertCount(2, $collection->files);
+
+        /** @var File $file */
+        foreach ($collection->files as $k => $file) {
+            if ($k == 0) {
+                $this->assertEquals('1q2w3e4r.jpeg', $file->name);
+                $this->assertEquals([1], $file->post_ids);
+                $this->assertEquals(['type:image', 'user:катя'], $file->tags);
+            } else if ($k == 1) {
+                $this->assertEquals('1q2w3e4r.webm', $file->name);
+                $this->assertEquals([], $file->post_ids);
+                $this->assertEquals(['type:video'], $file->tags);
+            }
+        }
+
+        // WHERE собран из двух условий: пересечение включаемых и исключение
+        $this->assertStringContainsString('files.id IN (SELECT files_tags.file_id', $calls[0]['query']);
+        // AND: файл должен иметь каждый include-тег — считаем совпавшие теги
+        $this->assertStringContainsString('HAVING COUNT(DISTINCT tags.name) = :include_count', $calls[0]['query']);
+        $this->assertSame(2, $calls[0]['map'][':include_count']);
+        $this->assertStringContainsString('files.id NOT IN (SELECT files_tags.file_id', $calls[0]['query']);
+
+        // Теги уходят bind-параметрами, не интерполяцией в SQL
+        $this->assertContains('user:катя', array_values($calls[0]['map']));
+        $this->assertContains('type:image', array_values($calls[0]['map']));
+        $this->assertContains('rating:nsfw', array_values($calls[0]['map']));
+
+        // Пагинация — во втором запросе (имена файлов)
+        $this->assertStringContainsString('LIMIT 2 OFFSET 0', $calls[1]['query']);
+    }
+
+    public function testSearchByTagsWithoutMatches(): void
+    {
+        /** @var MockObject|\PDOStatement */
+        $count_stmt = $this->createMock(\PDOStatement::class);
+        $count_stmt->method('fetch')->willReturn(['cnt' => 0]);
+
+        $this->db->method('query')->willReturn($count_stmt);
+
+        $this->file_meta_repository->expects($this->exactly(0))->method('findMetaForNames');
+
+        $collection = $this->file_repository->searchByTags(['user:катя'], [], 0, 20);
+
+        $this->assertEquals(0, $collection->count);
+        $this->assertEquals([], $collection->files);
+    }
+
+    public function testSearchByTagsWithLimitExceeding(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->file_repository->searchByTags(['user:катя'], [], 0, 21);
+    }
+
+    public function testSearchByTagsWithoutTags(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->file_repository->searchByTags([], [], 0, 20);
+    }
 }

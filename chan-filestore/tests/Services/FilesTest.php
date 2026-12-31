@@ -328,4 +328,89 @@ class FilesTest extends TestCase
 
         $this->files_service->deleteFile('1q2w3e4r.jpeg');
     }
+
+    public function testGetTagList(): void
+    {
+        $this->file_meta_repository->expects($this->once())
+            ->method('getTagsList')
+            ->willReturn([['name' => 'type:image', 'file_count' => 10]]);
+
+        $tags = $this->files_service->getTagList();
+
+        $this->assertEquals([['name' => 'type:image', 'file_count' => 10]], $tags);
+    }
+
+    public function testSearchFilesParsesIncludeAndExclude(): void
+    {
+        // Теги используются как есть, пробелы вокруг элементов съедаются
+        $this->file_repository->expects($this->once())
+            ->method('searchByTags')
+            ->with(['user:катя', 'type:image'], ['rating:nsfw'], 0, 20)
+            ->willReturn(new FileCollection([], 0));
+
+        $this->files_service->searchFiles('user:катя, type:image , !rating:nsfw');
+    }
+
+    public function testSearchFilesKeepsTagsAsIs(): void
+    {
+        // Системные префиксы и legacy-теги без префикса — без трансформаций
+        $this->file_repository->expects($this->once())
+            ->method('searchByTags')
+            ->with(['type:image', 'board:gdn', 'post:42', 'rating:sfw', 'video'], [])
+            ->willReturn(new FileCollection([], 0));
+
+        $this->files_service->searchFiles('type:image,board:gdn,post:42,rating:sfw,video');
+    }
+
+    public function testSearchFilesDeduplicatesTags(): void
+    {
+        $this->file_repository->expects($this->once())
+            ->method('searchByTags')
+            ->with(['user:катя'], [])
+            ->willReturn(new FileCollection([], 0));
+
+        $this->files_service->searchFiles('user:катя,user:катя');
+    }
+
+    public function testSearchFilesWithExclusionOnly(): void
+    {
+        $this->file_repository->expects($this->once())
+            ->method('searchByTags')
+            ->with([], ['type:video'])
+            ->willReturn(new FileCollection([], 0));
+
+        $this->files_service->searchFiles('!type:video');
+    }
+
+    public function testSearchFilesPassesOffsetAndLimit(): void
+    {
+        $this->file_repository->expects($this->once())
+            ->method('searchByTags')
+            ->with(['user:катя'], [], 10, 5)
+            ->willReturn(new FileCollection([], 0));
+
+        $this->files_service->searchFiles('user:катя', 10, 5);
+    }
+
+    public function testSearchFilesWithoutTags(): void
+    {
+        $this->expectException(InvalidTag::class);
+
+        $this->files_service->searchFiles('');
+    }
+
+    public function testSearchFilesWithEmptyItems(): void
+    {
+        $this->expectException(InvalidTag::class);
+
+        $this->files_service->searchFiles(' , , ');
+    }
+
+    public function testSearchFilesWithTooLongTag(): void
+    {
+        $this->expectException(InvalidTag::class);
+
+        // 261 символ — больше лимита колонки tags.name (260)
+        $this->files_service->searchFiles(str_repeat('я', 261));
+    }
 }

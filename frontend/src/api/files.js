@@ -6,6 +6,14 @@ export const getFiles = (params) => {
   return axios.get(`${filestoreUrl}/files`, { params })
 }
 
+export const getTagsList = () => {
+  return axios.get(`${filestoreUrl}/tags`)
+}
+
+export const searchFiles = (params) => {
+  return axios.get(`${filestoreUrl}/files/search`, { params })
+}
+
 export const deleteFile = (name, params) => {
   return axios.delete(`${filestoreUrl}/files/${name}`, params)
 }
