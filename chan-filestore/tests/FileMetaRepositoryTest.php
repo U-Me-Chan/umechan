@@ -356,12 +356,12 @@ class FileMetaRepositoryTest extends TestCase
 
         $this->assertSame([['name' => 'type:video', 'file_count' => 7]], $tags);
 
-        // LIKE по подстроке, сортировка и лимит — как у выдачи без фильтра
+        // LIKE (оператор '~') по подстроке, сортировка и лимит — как у выдачи без фильтра
         $this->assertSame(
             [
-                'ORDER' => ['file_count' => 'DESC', 'name' => 'ASC'],
-                'LIMIT' => 25,
-                'LIKE'  => ['name' => '%видео%']
+                'ORDER'   => ['file_count' => 'DESC', 'name' => 'ASC'],
+                'LIMIT'   => 25,
+                'name[~]' => '%видео%'
             ],
             $select_calls[0]['where']
         );
@@ -389,8 +389,8 @@ class FileMetaRepositoryTest extends TestCase
 
         // Wildcards экранированы бэкслешем — подстрока ищется буквально
         $this->assertSame(
-            ['name' => '%100\%\_\\\\%'],
-            $select_calls[0]['where']['LIKE']
+            '%100\%\_\\\\%',
+            $select_calls[0]['where']['name[~]']
         );
     }
 

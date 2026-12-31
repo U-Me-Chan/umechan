@@ -213,10 +213,13 @@ class FileMetaRepository
         ];
 
         if ($search !== '') {
-            // Wildcards LIKE экранируются — ищем подстроку буквально;
-            // само значение уходит bind-параметром, инъекция невозможна
+            // Wildcards экранируются — ищем подстроку буквально; значение
+            // уходит bind-параметром, инъекция невозможна.
+            // Синтаксис — оператор '~' (LIKE) из column[operator]: опция
+            // 'LIKE' в where-массиве Medoo 2.x не поддерживает и молча
+            // игнорируется, поэтому юнит-тесты с моками этого не ловили
             $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
-            $options['LIKE'] = ['name' => '%' . $escaped . '%'];
+            $options['name[~]'] = '%' . $escaped . '%';
         }
 
         /** @var list<array{name: string, file_count: int|string}> $rows */
