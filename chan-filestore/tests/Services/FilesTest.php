@@ -363,11 +363,24 @@ class FilesTest extends TestCase
     {
         $this->file_meta_repository->expects($this->once())
             ->method('getTagsList')
+            ->with('')
             ->willReturn([['name' => 'type:image', 'file_count' => 10]]);
 
         $tags = $this->files_service->getTagList();
 
         $this->assertEquals([['name' => 'type:image', 'file_count' => 10]], $tags);
+    }
+
+    public function testGetTagListPassesSearchToRepository(): void
+    {
+        $this->file_meta_repository->expects($this->once())
+            ->method('getTagsList')
+            ->with('видео')
+            ->willReturn([['name' => 'type:video', 'file_count' => 7]]);
+
+        $tags = $this->files_service->getTagList('видео');
+
+        $this->assertEquals([['name' => 'type:video', 'file_count' => 7]], $tags);
     }
 
     public function testSearchFilesParsesIncludeAndExclude(): void

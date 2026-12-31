@@ -6,8 +6,8 @@ export const getFiles = (params) => {
   return axios.get(`${filestoreUrl}/files`, { params })
 }
 
-export const getTagsList = () => {
-  return axios.get(`${filestoreUrl}/tags`)
+export const getTagsList = (params) => {
+  return axios.get(`${filestoreUrl}/tags`, { params })
 }
 
 export const searchFiles = (params) => {

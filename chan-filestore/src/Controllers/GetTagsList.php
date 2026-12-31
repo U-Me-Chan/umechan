@@ -17,6 +17,12 @@ class GetTagsList implements IController
 
     public function __invoke(Request $req, array $vars = []): Response
     {
-        return new Response(new DTOtagList($this->files->getTagList()));
+        // Поиск по имени тега: пустая строка или не-строка — топ-25 без фильтра
+        $search = $req->query->get('search');
+
+        /** @var string $search_query */
+        $search_query = is_string($search) ? trim($search) : '';
+
+        return new Response(new DTOtagList($this->files->getTagList($search_query)));
     }
 }

@@ -294,7 +294,7 @@ class FileMetaRepositoryTest extends TestCase
         $this->assertEquals([], $this->repository->getTags('1q2w.jpeg'));
     }
 
-    public function testGetTagsListCastsCountsAndRequestsOrdering(): void
+    public function testGetTagsListCastsCountsAndRequestsOrderingAndLimit(): void
     {
         /** @var list<array{table: string, columns: mixed, where: mixed}> $select_calls */
         $select_calls = [];
@@ -317,7 +317,7 @@ class FileMetaRepositoryTest extends TestCase
 
         $tags = $repository->getTagsList();
 
-        // Счётчики приводятся к int, порядок задаётся запросом, а не кодом
+        // Счётчики приводятся к int, порядок и лимит задаются запросом, а не кодом
         $this->assertEquals(
             [
                 ['name' => 'type:image', 'file_count' => 10],
@@ -328,7 +328,70 @@ class FileMetaRepositoryTest extends TestCase
 
         $this->assertSame('tags', $select_calls[0]['table']);
         $this->assertSame(['name', 'file_count'], $select_calls[0]['columns']);
-        $this->assertSame(['ORDER' => ['file_count' => 'DESC', 'name' => 'ASC']], $select_calls[0]['where']);
+        $this->assertSame(
+            ['ORDER' => ['file_count' => 'DESC', 'name' => 'ASC'], 'LIMIT' => 25],
+            $select_calls[0]['where']
+        );
+    }
+
+    public function testGetTagsListSearchesBySubstring(): void
+    {
+        /** @var list<array{table: string, columns: mixed, where: mixed}> $select_calls */
+        $select_calls = [];
+
+        /** @var MockObject|Medoo */
+        $db = $this->createMock(Medoo::class);
+
+        $db->method('select')->willReturnCallback(
+            function (string $table, $columns, $where = null) use (&$select_calls) {
+                $select_calls[] = ['table' => $table, 'columns' => $columns, 'where' => $where];
+
+                return [['name' => 'type:video', 'file_count' => '7']];
+            }
+        );
+
+        $repository = new FileMetaRepository($db);
+
+        $tags = $repository->getTagsList('видео');
+
+        $this->assertSame([['name' => 'type:video', 'file_count' => 7]], $tags);
+
+        // LIKE по подстроке, сортировка и лимит — как у выдачи без фильтра
+        $this->assertSame(
+            [
+                'ORDER' => ['file_count' => 'DESC', 'name' => 'ASC'],
+                'LIMIT' => 25,
+                'LIKE'  => ['name' => '%видео%']
+            ],
+            $select_calls[0]['where']
+        );
+    }
+
+    public function testGetTagsListEscapesLikeWildcards(): void
+    {
+        /** @var list<array{table: string, columns: mixed, where: mixed}> $select_calls */
+        $select_calls = [];
+
+        /** @var MockObject|Medoo */
+        $db = $this->createMock(Medoo::class);
+
+        $db->method('select')->willReturnCallback(
+            function (string $table, $columns, $where = null) use (&$select_calls) {
+                $select_calls[] = ['table' => $table, 'columns' => $columns, 'where' => $where];
+
+                return [];
+            }
+        );
+
+        $repository = new FileMetaRepository($db);
+
+        $this->assertEquals([], $repository->getTagsList('100%_\\'));
+
+        // Wildcards экранированы бэкслешем — подстрока ищется буквально
+        $this->assertSame(
+            ['name' => '%100\%\_\\\\%'],
+            $select_calls[0]['where']['LIKE']
+        );
     }
 
     public function testGetTagsListOnEmptyTable(): void

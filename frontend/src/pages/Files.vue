@@ -24,7 +24,7 @@
 
             <div class="tag-list">
               <button
-                v-for="tag in visibleTags"
+                v-for="tag in tagsList"
                 :key="tag.name"
                 class="tag-row"
                 :class="{
@@ -42,7 +42,7 @@
                 <span class="tag-row-count">{{ tag.file_count }}</span>
               </button>
 
-              <div v-if="visibleTags.length === 0" class="sidebar-empty">Теги не найдены</div>
+              <div v-if="tagsList.length === 0" class="sidebar-empty">Теги не найдены</div>
             </div>
           </div>
         </div>
@@ -121,7 +121,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import FileCard from '../components/Admin/FileCard.vue'
@@ -148,24 +148,14 @@ const isFrameVisible = ref(false)
 const isMobileViewport = () => window.matchMedia('(max-width: 768px)').matches
 const tagsVisible = ref(!isMobileViewport())
 
-// Список тегов с количеством файлов (сортировка — на бэкенде)
+// Список тегов с количеством файлов: сортировка и поиск по имени — на бэкенде
 const tagsList = ref([])
 
-// Поиск по названию тега в сайдбаре (не влияет на выборку)
+// Поиск по названию тега в сайдбаре (не влияет на выборку файлов)
 const tagSearch = ref('')
 
 // Активный фильтр: теги через запятую, '!' — исключение
 const selectedTags = ref([])
-
-const visibleTags = computed(() => {
-  const query = tagSearch.value.trim().toLowerCase()
-
-  if (query === '') {
-    return tagsList.value
-  }
-
-  return tagsList.value.filter((tag) => tag.name.toLowerCase().includes(query))
-})
 
 const isIncluded = (name) => selectedTags.value.includes(name)
 const isExcluded = (name) => selectedTags.value.includes('!' + name)
@@ -269,14 +259,31 @@ const getFilesFromApi = async (page) => {
 }
 
 const getTagsFromApi = async () => {
+  const query = tagSearch.value.trim()
+
   try {
-    const response = await getTagsList()
+    const response = await getTagsList(query === '' ? undefined : { search: query })
+
+    // Пока шёл запрос, пользователь мог изменить строку поиска —
+    // принимаем ответ только для актуального запроса
+    if (tagSearch.value.trim() !== query) {
+      return
+    }
 
     tagsList.value = response.data.tags
   } catch {
     // Список тегов не критичен для страницы — оставим сайдбар фильтров пустым
   }
 }
+
+// Поиск по тегам выполняется на бэкенде с задержкой:
+// не дёргаем API на каждый символ ввода
+let tagSearchTimer = null
+
+watch(tagSearch, () => {
+  clearTimeout(tagSearchTimer)
+  tagSearchTimer = setTimeout(getTagsFromApi, 300)
+})
 
 const init = () => {
   current.value = currentPage()
@@ -308,6 +315,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(tagSearchTimer)
   off('files.file.deleted', onFileDeleted)
 })
 </script>

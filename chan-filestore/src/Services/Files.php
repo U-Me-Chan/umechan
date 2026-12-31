@@ -46,13 +46,17 @@ class Files
     }
 
     /**
-     * Список тегов с количеством файлов, отсортированный по убыванию counts.
+     * Список тегов с количеством файлов, отсортированный по убыванию counts
+     * (не более 25 записей — лимит сайдбара фильтров).
+     *
+     * $search — подстрока имени тега: поиск по всем тегам, а не только
+     * по лимитированной выдаче без фильтра.
      *
      * @return list<array{name: string, file_count: int}>
      */
-    public function getTagList(): array
+    public function getTagList(string $search = ''): array
     {
-        return $this->file_meta_repository->getTagsList();
+        return $this->file_meta_repository->getTagsList($search);
     }
 
     /**

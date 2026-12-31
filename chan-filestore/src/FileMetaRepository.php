@@ -14,6 +14,9 @@ use IH\Exceptions\FileMetaNotFound;
  */
 class FileMetaRepository
 {
+    // Сайдбар тегов показывает не более 25 тегов — самые используемые
+    private const TAGS_LIST_LIMIT = 25;
+
     public function __construct(
         private Medoo $db
     ) {
@@ -191,18 +194,36 @@ class FileMetaRepository
     }
 
     /**
-     * Список всех тегов с количеством файлов, отсортированный по убыванию counts.
-     * При равных счётчиках сортировка по имени — стабильный порядок для пагинации UI.
+     * Список тегов с количеством файлов, отсортированный по убыванию counts,
+     * не более TAGS_LIST_LIMIT (25) записей — для сайдбара фильтров.
+     * При равных счётчиках сортировка по имени — стабильный порядок для UI.
+     *
+     * $search — подстрока имени тега (LIKE, регистр не учитывается): поиск идёт
+     * по всем тегам, а не только по лимитированной выдаче без фильтра. При
+     * пустой строке — топ-25 без фильтра.
      *
      * @return list<array{name: string, file_count: int}>
      */
-    public function getTagsList(): array
+    public function getTagsList(string $search = ''): array
     {
+        /** @var array<string, mixed> $options */
+        $options = [
+            'ORDER' => ['file_count' => 'DESC', 'name' => 'ASC'],
+            'LIMIT' => self::TAGS_LIST_LIMIT
+        ];
+
+        if ($search !== '') {
+            // Wildcards LIKE экранируются — ищем подстроку буквально;
+            // само значение уходит bind-параметром, инъекция невозможна
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $options['LIKE'] = ['name' => '%' . $escaped . '%'];
+        }
+
         /** @var list<array{name: string, file_count: int|string}> $rows */
         $rows = $this->db->select(
             'tags',
             ['name', 'file_count'],
-            ['ORDER' => ['file_count' => 'DESC', 'name' => 'ASC']]
+            $options
         );
 
         if (empty($rows)) {
