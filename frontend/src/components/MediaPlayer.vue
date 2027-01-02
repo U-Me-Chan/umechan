@@ -96,6 +96,79 @@
         <button class="nav-btn mode-key" @click="shuffleFilesList">SHUFFLE</button>
         <button class="nav-btn mode-key" @click="reverseFileList">REVERSE</button>
       </div>
+
+      <!-- Панель данных файла (админ-режим): размер, посты, теги -->
+      <div v-if="currentMeta" class="file-meta">
+        <div v-if="currentMeta.name" class="meta-row">
+          <span class="meta-label">Файл</span>
+          <span class="meta-value">{{ currentMeta.name }}</span>
+        </div>
+
+        <div class="meta-row">
+          <span class="meta-label">Размер</span>
+          <span class="meta-value">{{
+            currentMeta.size === null ? '—' : formatBytes(currentMeta.size)
+          }}</span>
+        </div>
+
+        <div v-if="currentMeta.post_ids?.length > 0" class="meta-row">
+          <span class="meta-label">Посты</span>
+          <span class="meta-value">
+            <a
+              v-for="id in currentMeta.post_ids"
+              :key="id"
+              class="meta-post-link"
+              :href="`/thread/${id}`"
+              target="_blank"
+            >
+              #{{ id }}
+            </a>
+          </span>
+        </div>
+
+        <div v-else class="meta-row">
+          <span class="meta-label">Посты</span>
+          <span class="meta-value">—</span>
+        </div>
+
+        <div class="meta-row meta-row-tags">
+          <span class="meta-label">Теги</span>
+          <span class="meta-tags">
+            <span
+              v-for="tag in currentMeta.tags || []"
+              :key="tag"
+              class="meta-tag"
+              title="Клик — включить тег в фильтр; повторный клик — исключить (!)"
+              @click="emitPlayer('tag-click', tag)"
+            >
+              {{ tag }}
+              <span
+                v-if="isUserTag(tag)"
+                class="meta-tag-remove"
+                title="Удалить тег"
+                @click="emitPlayer('tag-remove', currentMeta.name, tag)"
+              >
+                ×
+              </span>
+            </span>
+          </span>
+        </div>
+
+        <div class="meta-row meta-row-tags">
+          <span class="meta-label">Добавить тег</span>
+          <span class="meta-tag-add">
+            <input v-model="newTag" type="text" placeholder="категория" />
+            <button class="meta-tag-add-btn" @click="onAddTag">+</button>
+          </span>
+        </div>
+
+        <div class="meta-row">
+          <a :href="currentFile.link" target="_blank" class="meta-original">Оригинал ↗</a>
+          <button class="meta-danger" @click="emitPlayer('file-delete', currentMeta.name)">
+            Удалить
+          </button>
+        </div>
+      </div>
     </template>
   </MediaFrame>
 </template>
@@ -116,10 +189,13 @@ import { useRoute } from 'vue-router'
 
 import MediaFrame from './MediaFrame.vue'
 import { chanUrl } from '../config'
+import { formatBytes } from '../utils/filesize_formatter'
 
 const props = defineProps({
   // Список файлов вида [{ type: 'image' | 'video', link }] для рендера в модальном окне.
   // Если не передан — файлы загружаются по id из маршрута (режим страницы).
+  // Элементы могут содержать meta: { name, size, post_ids, tags } —
+  // тогда под экраном показывается панель данных файла (админ-режим /admin/files).
   postFiles: {
     type: Array,
     default: null
@@ -129,6 +205,27 @@ const props = defineProps({
     default: 0
   }
 })
+
+// События админ-действий (payload — имя файла, по нему страница вызывает API):
+// tag-click — фильтр сайдбара; tag-add/tag-remove — теги; file-delete — удаление файла
+const emitPlayer = defineEmits(['tag-click', 'tag-add', 'tag-remove', 'file-delete'])
+
+const newTag = ref('')
+
+const isUserTag = (tag) => String(tag).startsWith('user:')
+
+// Кнопка «+» у поля «Добавить тег»: валидация здесь,
+// API-вызов и тосты — на странице (админ-ключ живёт там же)
+const onAddTag = () => {
+  const tag = newTag.value.trim()
+
+  if (tag === '' || !currentFile.value?.meta) {
+    return
+  }
+
+  emitPlayer('tag-add', currentFile.value.meta.name, tag)
+  newTag.value = ''
+}
 
 const route = useRoute()
 const instance = getCurrentInstance()
@@ -147,6 +244,9 @@ let ambilightCanvas = null
 
 const currentFile = computed(() => files.value[currentIndex.value] || null)
 const isEmptyFilesList = computed(() => files.value.length === 0)
+
+// Данные файла для панели под экраном (только если в элементе есть meta)
+const currentMeta = computed(() => currentFile.value?.meta || null)
 // Файл открыт по клику из поста (передан postFiles) — не автозапускать
 // и не переходить автоматически на следующий файл.
 // В режиме списка (файлы подгружаются из API) автовоспроизведение включено.
@@ -352,10 +452,13 @@ const reverseFileList = () => {
   files.value.reverse()
 }
 
-// Загрузка файлов: из postFiles или из API по id поста (режим страницы)
-if (props.postFiles && props.postFiles.length > 0) {
+// Загрузка файлов: если список передан (postFiles) — используем только его,
+// запросы к API поста не идут (источник — данные страницы, например поиск
+// по фильтрам). API по id поста — только фоновый режим страницы, когда
+// список не передан и id поста есть в маршруте.
+if (props.postFiles) {
   files.value = [...props.postFiles]
-} else {
+} else if (route.params.id) {
   axios.get(`${chanUrl}/v2/post/${route.params.id}/files`).then(
     (response) => {
       files.value = response.data.payload.files
@@ -604,5 +707,120 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   font-size: 12px !important;
   letter-spacing: 0.25em !important;
+}
+
+/* ===== Панель данных файла (админ-режим /admin/files) ===== */
+.file-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  text-align: left;
+  font-size: 0.85em;
+  background-color: var(--color-card-bg);
+  border: 1px solid var(--color-tos-card-border);
+  border-radius: 8px;
+}
+
+.meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meta-row-tags {
+  align-items: flex-start;
+}
+
+.meta-label {
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  min-width: 60px;
+}
+
+.meta-value {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta-post-link {
+  margin-right: 6px;
+  color: var(--color-link);
+}
+
+.meta-tags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.meta-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: var(--color-tag-bg);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+.meta-tag:hover {
+  background-color: var(--color-tag-info-bg);
+  color: var(--color-tag-info-text);
+}
+
+.meta-tag-remove {
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.meta-tag-remove:hover {
+  opacity: 1;
+}
+
+.meta-tag-add {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+
+.meta-tag-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-input-bg);
+  color: var(--color-input-text);
+}
+
+.meta-tag-add-btn {
+  border: none;
+  border-radius: 4px;
+  background-color: var(--color-accent);
+  color: var(--color-btn-text);
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.meta-original {
+  color: var(--color-link);
+  margin-right: auto;
+}
+
+.meta-danger {
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--color-hashtag-color);
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.meta-danger:hover {
+  border-color: var(--color-hashtag-color);
 }
 </style>

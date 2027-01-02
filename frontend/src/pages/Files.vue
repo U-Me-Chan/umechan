@@ -107,30 +107,42 @@
       </section>
     </div>
 
-    <!-- ===== PhoneFrame с открытым файлом ===== -->
-    <b-modal v-model="isFrameVisible" custom-class="file-frame-modal" :can-close="true">
-      <FileFrame
+    <!-- ===== MediaPlayer с открытым файлом (как просмотр медиа поста) ===== -->
+    <b-modal v-model="isFrameVisible" :can-close="true">
+      <MediaPlayer
         v-if="selectedFile"
-        :files="files"
-        :start-index="selectedFileIndex"
-        @deleted="closeFrame"
-        @tag-click="onFrameTagClick"
+        :post-files="playerFiles"
+        :start-file-index="selectedFileIndex"
+        @tag-click="toggleTag"
+        @tag-add="onTagAdd"
+        @tag-remove="onTagRemove"
+        @file-delete="onFileDeleteFromPlayer"
       />
     </b-modal>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import FileCard from '../components/Admin/FileCard.vue'
-import FileFrame from '../components/Admin/FileFrame.vue'
-import { getFiles, getTagsList, searchFiles } from '../api/files'
+import MediaPlayer from '../components/MediaPlayer.vue'
+import { useToast } from 'buefy'
+import {
+  getFiles,
+  getTagsList,
+  searchFiles,
+  deleteFile,
+  addFileTag,
+  removeFileTag
+} from '../api/files'
+import { getAdminKey, isAdminKeyExist } from '../stores/admin_key'
 import { on, off, emit } from '../utils/event_bus'
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
 
 const files = ref([])
 const count = ref(0)
@@ -139,10 +151,106 @@ const currentPage = () => Number(route.params.page ?? 1)
 const current = ref(currentPage())
 const perPage = 20 // бэкенд filestore ограничивает limit поиска значением 20
 
-// Открытый файл (PhoneFrame в модальном окне) — листается по списку files
+// Открытый файл (MediaPlayer в модальном окне) — листается по полному
+// списку файлов, найденному по текущему фильтру (не только текущей страницы)
 const selectedFile = ref(null)
 const selectedFileIndex = ref(0)
 const isFrameVisible = ref(false)
+
+const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']
+const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mkv', 'avi', 'mov', 'ogv']
+
+const fileType = (name) => {
+  const extension = (name || '').split('.').pop().toLowerCase()
+
+  if (IMAGE_EXTENSIONS.includes(extension)) return 'image'
+  if (VIDEO_EXTENSIONS.includes(extension)) return 'video'
+
+  return null
+}
+
+// Полный список файлов по текущему фильтру: бэкенд filestore отдаёт
+// максимум 20 файлов за запрос, поэтому страницы выборки вычитываются
+// по очереди до count. Кэш действителен, пока фильтр не изменился.
+const fullList = ref([])
+// null — кэш ещё не заполнялся: пустая сигнатура (фильтр не задан)
+// не должна совпадать с «кэша нет», иначе первое открытие плеера
+// вернёт пустой список и модалка останется пустой
+const fullListSignature = ref(null)
+
+const getFullList = async () => {
+  const signature = selectedTags.value.join(',')
+
+  // Кэш под текущий фильтр уже собран — повторных запросов не нужно
+  if (fullListSignature.value === signature) {
+    return fullList.value
+  }
+
+  const collected = []
+  let offset = 0
+
+  while (true) {
+    const response =
+      selectedTags.value.length > 0
+        ? await searchFiles({
+            tags: signature,
+            offset,
+            limit: perPage
+          })
+        : await getFiles({
+            offset,
+            limit: perPage
+          })
+
+    const batch = response.data.files
+
+    if (batch.length === 0) {
+      break
+    }
+
+    collected.push(...batch)
+    offset += batch.length
+
+    if (offset >= response.data.count) {
+      break
+    }
+  }
+
+  fullList.value = collected
+  fullListSignature.value = signature
+
+  return fullList.value
+}
+
+// Синхронизация тегов файла в обоих списках (страница + полный список плеера)
+const syncFileTags = (name, tags) => {
+  for (const list of [files.value, fullList.value]) {
+    const file = list.find((item) => item.name === name)
+
+    if (file) {
+      file.tags = tags
+    }
+  }
+}
+
+// Файлы для плеера: только изображение/видео, формат как у playerFiles в Post.vue,
+// плюс meta — данные файла для панели в модалке (размер, посты, теги).
+// Источник — полный список по фильтру: плеер листает все найденные файлы
+const playerFiles = computed(
+  () =>
+    fullList.value
+      .filter((file) => fileType(file.name) !== null)
+      .map((file) => ({
+        type: fileType(file.name),
+        link: file.original,
+        meta: {
+          name: file.name,
+          size: file.size,
+          post_ids: file.post_ids,
+          tags: file.tags
+        }
+      }))
+)
 
 // Видимость списка тегов в сайдбаре (на мобильных скрыт по умолчанию)
 const isMobileViewport = () => window.matchMedia('(max-width: 768px)').matches
@@ -188,10 +296,77 @@ const applyFilter = () => {
   goToPage(1)
 }
 
-const openFile = (file) => {
-  selectedFile.value = file
-  selectedFileIndex.value = files.value.findIndex((item) => item.name === file.name)
-  isFrameVisible.value = true
+// Клик по тегу в модалке просмотра — тот же фильтр, что и в сайдбаре
+const onTagAdd = (name, tag) => {
+  addFileTag(name, tag)
+    .then((response) => {
+      syncFileTags(name, response.data.tags)
+    })
+    .catch(() => {
+      toast.open('Произошла ошибка при добавлении тега')
+    })
+}
+
+const onTagRemove = (name, tag) => {
+  // админ-ключ хранится в localStorage (stores/admin_key), не в cookie
+  const key = isAdminKeyExist() ? getAdminKey() : prompt('Admin key', [''])
+
+  removeFileTag(name, {
+    data: { tag },
+    headers: {
+      Key: key
+    }
+  })
+    .then((response) => {
+      syncFileTags(name, response.data.tags)
+    })
+    .catch(() => {
+      toast.open('Произошла ошибка при удалении тега')
+    })
+}
+
+const onFileDeleteFromPlayer = (name) => {
+  // админ-ключ хранится в localStorage (stores/admin_key), не в cookie
+  const key = isAdminKeyExist() ? getAdminKey() : prompt('Admin key', [''])
+
+  deleteFile(name, {
+    data: {},
+    headers: {
+      Key: key
+    }
+  })
+    .then((response) => {
+      emit('files.file.deleted', [response])
+      closeFrame()
+    })
+    .catch(() => {
+      toast.open('Произошла ошибка при удалении файла')
+    })
+}
+
+const openFile = async (file) => {
+  // Подтягиваем полный список по фильтру — плеер листает все найденные файлы,
+  // а не только страницу, на которой стоит список.
+  // Если выборка упала — плеер откроется на текущей странице, а не молча.
+  emit('app.loader', [true])
+
+  try {
+    const source = await getFullList()
+
+    // Полный список пуст (например, файл не-media или ошибка) —
+    // не оставляем модалку пустой, падаем на файлы текущей страницы
+    const list = source.length > 0 ? source : files.value
+    const playable = list.filter((item) => fileType(item.name) !== null)
+    const index = playable.findIndex((item) => item.name === file.name)
+
+    selectedFile.value = file
+    selectedFileIndex.value = Math.min(Math.max(index, 0), Math.max(playable.length - 1, 0))
+    isFrameVisible.value = true
+  } catch {
+    toast.open('Не удалось загрузить список файлов')
+  } finally {
+    emit('app.loader', [false])
+  }
 }
 
 const closeFrame = () => {
@@ -200,12 +375,11 @@ const closeFrame = () => {
   selectedFileIndex.value = 0
 }
 
-// Клик по тегу в модалке просмотра — тот же фильтр, что и в сайдбаре
-const onFrameTagClick = (tag) => {
-  toggleTag(tag)
-}
-
 const onFileDeleted = () => {
+  // Полный список устарел — сбрасываем кэш, при следующем открытии плеера перечитает его
+  fullList.value = []
+  fullListSignature.value = null
+
   getFilesFromApi(current.value)
 }
 
@@ -397,11 +571,11 @@ onBeforeUnmount(() => {
   color: var(--color-input-text);
 }
 
+/* Список тегов без прокрутки — растягивается по всей высоте сайдбара */
 .tag-list {
   display: flex;
   flex-direction: column;
-  max-height: 50vh;
-  overflow-y: auto;
+  flex: 1;
 }
 
 .tag-row {
@@ -513,38 +687,6 @@ onBeforeUnmount(() => {
   text-align: center;
   color: var(--color-text-secondary);
   padding: 20px;
-}
-
-/* ===== Модалка с PhoneFrame: на ПК растянута на всю высоту и ширину экрана ===== */
-.file-frame-modal :deep(.animation-content) {
-  height: 100vh;
-  height: 100dvh;
-  width: 100vw;
-  max-width: 100vw;
-  margin: 0;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  overflow-y: auto;
-}
-
-/* Телефон внутри модалки занимает всю высоту и ширину */
-.file-frame-modal :deep(.file-frame) {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  max-width: 100%;
-  margin: 0 auto;
-}
-
-.file-frame-modal :deep(.phone-screen) {
-  flex: 1;
-  min-height: 0;
-}
-
-.file-frame-modal :deep(.frame-media) {
-  max-height: 100%;
 }
 
 /* Мобильные: сайдбар уходит наверх, фильтры перед списком */
