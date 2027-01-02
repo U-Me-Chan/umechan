@@ -65,7 +65,7 @@ import { useToast } from 'buefy'
 
 import { formatDuration } from '../../utils/duration_formatter'
 import RadioFrame from '../RadioFrame.vue'
-import { baseUrl } from '../../config'
+import { baseUrl, icecastUrl } from '../../config'
 
 // Заглушка: категории плейлистов не приходят из API — случайная подпись из набора
 // (в radio-scheduler есть плейлисты random/average/best/new/smart)
@@ -86,8 +86,8 @@ const audioPlayer = useTemplateRef('audioPlayer')
 
 const title = ref('Включите воспроизведение для обновления информации')
 const artist = ref('')
-const streamUrl = `${baseUrl}/stream?bypass_cache_hack=${Date.now()}`
-const m3uUrl = `${baseUrl}/stream.m3u`
+const streamUrl = `${icecastUrl}/stream?bypass_cache_hack=${Date.now()}`
+const m3uUrl = `${icecastUrl}/stream.m3u`
 const isPlaying = ref(false)
 let metadataInterval = null
 // Текущий уровень громкости (0–100); хранится общим значением в PhoneLayout
