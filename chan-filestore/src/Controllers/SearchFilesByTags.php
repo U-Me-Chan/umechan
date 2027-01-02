@@ -25,17 +25,20 @@ class SearchFilesByTags implements IController
             return new Response(new DTOError('Не указан ни один тег поиска'), Response::HTTP_BAD_REQUEST);
         }
 
+        // Значения из query — строки: каст и клампинг на границе,
+        // сервис получает строго int (отрицательные → 0/1, limit → не более 20)
+        $offset = max(0, (int) $req->query->get('offset', 0));
+        $limit  = min(20, max(1, (int) $req->query->get('limit', 20)));
+
         try {
             /** @var \IH\FileCollection */
             $collection = $this->files->searchFiles(
                 $tags_query,
-                (int) $req->query->get('offset', 0),
-                (int) $req->query->get('limit', 20)
+                $offset,
+                $limit
             );
         } catch (InvalidTag) {
             return new Response(new DTOError('Некорректный тег поиска'), Response::HTTP_BAD_REQUEST);
-        } catch (\InvalidArgumentException) {
-            return new Response(new DTOError('Некорректные параметры поиска'), Response::HTTP_BAD_REQUEST);
         } catch (\Throwable) {
             return new Response(new DTOError('Не удалось выполнить поиск'), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
