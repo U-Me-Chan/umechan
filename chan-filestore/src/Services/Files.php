@@ -211,15 +211,18 @@ class Files
     }
 
     /**
-     * Проставить файлу системные теги поста: пост, доска, рейтинг.
+     * Системные теги поста: пост, доска, рейтинг (непубличная доска — nsfw,
+     * публичная — sfw).
      *
      * Предназначена для CLI-команды и для события от chan-api — конверт события
      * имеет вид {nodeSign, eventName, payload}, где payload содержит идентификатор
      * поста, тег доски и признак публичности.
      *
+     * @return string[] Теги для простановки: post:<id>, board:<tag>, rating:<рейтинг>
+     *
      * @throws InvalidTag Если тег доски или идентификатор поста не соответствуют маске
      */
-    public function tagFileFromPost(string $filename, int $post_id, string $board_tag, bool $is_public): void
+    public function postTags(int $post_id, string $board_tag, bool $is_public): array
     {
         if (!preg_match('/^[a-z0-9]{1,255}$/', $board_tag)) {
             throw new InvalidTag();
@@ -232,27 +235,44 @@ class Files
         // Непубличная доска — nsfw, публичная — sfw
         $rating = $is_public ? Rating::sfw : Rating::nsfw;
 
-        $this->file_meta_repository->addTagLink($filename, self::POST_TAG_PREFIX . $post_id);
-        $this->file_meta_repository->addTagLink($filename, self::BOARD_TAG_PREFIX . $board_tag);
-        $this->file_meta_repository->addTagLink($filename, self::RATING_TAG_PREFIX . $rating->value);
+        return [
+            self::POST_TAG_PREFIX . $post_id,
+            self::BOARD_TAG_PREFIX . $board_tag,
+            self::RATING_TAG_PREFIX . $rating->value,
+        ];
     }
 
     /**
-     * Заполнить метаданные файла, если они ещё не записаны (для файлов,
-     * загруженных до ввода метаданных).
+     * Проставить файлу системные теги поста: пост, доска, рейтинг.
+     *
+     * @throws InvalidTag Если тег доски или идентификатор поста не соответствуют маске
+     */
+    public function tagFileFromPost(string $filename, int $post_id, string $board_tag, bool $is_public): void
+    {
+        foreach ($this->postTags($post_id, $board_tag, $is_public) as $tag) {
+            $this->file_meta_repository->addTagLink($filename, $tag);
+        }
+    }
+
+    /**
+     * Метаданные файла для пакетного заполнения: размер, хеш содержимого
+     * и системный тег типа. Расчёт только — запись выполняется отдельно,
+     * пачкой (FileMetaRepository::saveMetaBatch): хеширование содержимого —
+     * самая дорогая часть обхода, её нельзя прерывать запросом к базе
+     * на каждом файле.
+     *
+     * Форма результата совместима с FileMetaRepository::saveMetaBatch:
+     * массив собирается по имени файла и передаётся пачкой.
      *
      * @param string $filename Имя файла в директории хранилища
      *
-     * @return bool Метаданные были записаны?
+     * @return array{size: int, hash: string, tags: string[]}
      *
-     * @throws FileUnsupportedMimetype
+     * @throws FileNotUploaded если файл недоступен для чтения
+     * @throws FileUnsupportedMimetype если MIME не поддерживается
      */
-    public function backfillFileMeta(string $filename): bool
+    public function readFileMeta(string $filename): array
     {
-        if ($this->file_meta_repository->hasMeta($filename)) {
-            return false;
-        }
-
         $filepath = $this->files_dir . $filename;
         $mimetype = $this->extractMimetype($filepath);
 
@@ -263,9 +283,11 @@ class Files
             throw new FileNotUploaded();
         }
 
-        $this->file_meta_repository->saveMeta($filename, $size, $hash, [self::TYPE_TAG_PREFIX . $mimetype->value]);
-
-        return true;
+        return [
+            'size' => $size,
+            'hash' => $hash,
+            'tags' => [self::TYPE_TAG_PREFIX . $mimetype->value],
+        ];
     }
 
     public function deleteFile(string $filename): void

@@ -47,7 +47,10 @@
 * `make chan-set-[un]public-board` - устанавливает/снимает флаг публичности доски
 * `make chan-create-board` - создаёт новую доску
 * `make chan-rebuild-thumbnails` - ребилдит *все* миниатюры загруженных файлов
+* `make chan-backfill-file-meta` - заполняет метаданные файлов на диске (размер, sha256-хеш, теги), опирается на директорию файлов, а не на БД
 * `make chan-backup-filestore` - выполняет бекап файлов и шифрует его симметричным ключом
+
+Оба обхода filestore (`chan-backfill-file-meta`, `chan-rebuild-thumbnails`) работают параллельно: число воркеров настраивается переменной `FILESTORE_WORKERS` (по умолчанию 4) в `.env` или аргументом — `make chan-backfill-file-meta FILESTORE_WORKERS=8`.
 * `make chan-backup-database` - выполняет бекап БД чана и радио, шифрует симметричным ключом
 * `make radio-backup-music` - синхронизирует состояние текущей директории музыкальной библиотеки с директорией-бекапом
 

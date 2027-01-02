@@ -3,6 +3,7 @@
 namespace IH;
 
 use Medoo\Medoo;
+use RuntimeException;
 use IH\Exceptions\FileMetaNotFound;
 
 /**
@@ -16,6 +17,10 @@ class FileMetaRepository
 {
     // Сайдбар тегов показывает не более 25 тегов — самые используемые
     private const TAGS_LIST_LIMIT = 25;
+
+    // Размер пачки для пакетных операций: IN-условие и мультистроковая
+    // вставка — по 500 строк на запрос
+    private const BATCH_SIZE = 500;
 
     public function __construct(
         private Medoo $db
@@ -260,6 +265,102 @@ class FileMetaRepository
     }
 
     /**
+     * Имена файлов, уже описанные в базе, — выборкой пачками вместо
+     * запроса на каждый файл.
+     *
+     * Для пакетного backfill: файлы с готовыми метаданными не требуют
+     * повторного хеширования содержимого — самой дорогой части обхода.
+     *
+     * @param string[] $names
+     * @return string[] имена, присутствующие в базе
+     */
+    public function findExistingNames(array $names): array
+    {
+        /** @var string[] $existing */
+        $existing = [];
+
+        foreach (array_chunk($names, self::BATCH_SIZE) as $chunk) {
+            /** @var list<string> $rows */
+            $rows = $this->db->select('files', 'name', ['name' => $chunk]);
+
+            foreach ($rows as $name) {
+                $existing[] = $name;
+            }
+        }
+
+        return $existing;
+    }
+
+    /**
+     * Пакетное сохранение метаданных: файлы и недостающие теги вставляются
+     * мультистроковыми запросами пачками, существующие связи файлов-тегов
+     * пропускаются, счётчики tags.file_count инкрементируются дельтой —
+     * по одному запросу на тег вместо четырёх на каждую связь.
+     *
+     * @param array<string, array{size: int, hash: string, tags: string[]}> $metas имя файла => метаданные
+     */
+    public function saveMetaBatch(array $metas): void
+    {
+        if ($metas === []) {
+            return;
+        }
+
+        $names = array_keys($metas);
+
+        // Уже описанные файлы — обновлением; остальные вставляются пачкой
+        $existing_ids = $this->findFileIds($names);
+
+        /** @var array<string, array{name: string, size: int, hash: string}> $rows_by_name */
+        $rows_by_name = [];
+
+        foreach ($metas as $name => $meta) {
+            if (isset($existing_ids[$name])) {
+                continue;
+            }
+
+            $rows_by_name[$name] = [
+                'name' => $name,
+                'size' => $meta['size'],
+                'hash' => $meta['hash'],
+            ];
+        }
+
+        $file_ids = $this->insertRowsByName('files', $rows_by_name) + $existing_ids;
+
+        foreach ($existing_ids as $name => $id) {
+            $this->db->update('files', [
+                'size' => $metas[$name]['size'],
+                'hash' => $metas[$name]['hash'],
+            ], ['id' => $id]);
+        }
+
+        /** @var array<string, string[]> $tags_by_name */
+        $tags_by_name = [];
+
+        foreach ($metas as $name => $meta) {
+            $tags_by_name[$name] = $meta['tags'];
+        }
+
+        $this->applyTagLinks($file_ids, $tags_by_name);
+    }
+
+    /**
+     * Пакетная простановка тегов: для каждого файла — список тегов.
+     * Имена файлов, отсутствующие в базе, пропускаются — метаданные ещё
+     * не записаны (например, файл не прошёл расчёт метаданных).
+     *
+     * @param array<string, string[]> $name_tags имя файла => теги
+     */
+    public function addTagLinksBatch(array $name_tags): void
+    {
+        if ($name_tags === []) {
+            return;
+        }
+
+        $this->applyTagLinks($this->findFileIds(array_keys($name_tags)), $name_tags);
+    }
+
+    /**
      * id файла по имени; null, если файла нет.
      */
     private function findFileIdByName(string $name): int|null
@@ -337,6 +438,202 @@ class FileMetaRepository
             $this->db->delete('tags', ['id' => $tag_id]);
         } else {
             $this->db->update('tags', ['file_count[-]' => 1], ['id' => $tag_id]);
+        }
+    }
+
+    /**
+     * id файлов по именам — выборкой пачками (IN-условие) вместо запроса
+     * на каждый файл.
+     *
+     * @param string[] $names
+     * @return array<string, int> имя файла => id
+     */
+    private function findFileIds(array $names): array
+    {
+        /** @var array<string, int> $ids */
+        $ids = [];
+
+        foreach (array_chunk($names, self::BATCH_SIZE) as $chunk) {
+            /** @var list<array{id: int|string, name: string}> $rows */
+            $rows = $this->db->select('files', ['id', 'name'], ['name' => $chunk]);
+
+            foreach ($rows as $row) {
+                $ids[$row['name']] = (int) $row['id'];
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Вставка строк пачками (мультистроковый запрос) с поштучным добивом
+     * пропавших. Повторная вставка при уникальном индексе молча отклоняется
+     * (PDO в режиме ERRMODE_SILENT): если параллельный воркер вставил ту же
+     * строку, мультистроковая вставка пачки падает целиком — пропавшие имена
+     * добиваются поштучно, а id берутся выбором после вставки, а не lastInsertId.
+     *
+     * @param string $table таблица с колонкой name
+     * @param array<string, array<string, mixed>> $rows_by_name строки, ключ — значение name
+     * @return array<string, int> name => id из базы
+     * @throws RuntimeException если строка не появилась в базе даже после добива
+     */
+    private function insertRowsByName(string $table, array $rows_by_name): array
+    {
+        if ($rows_by_name === []) {
+            return [];
+        }
+
+        $names = array_keys($rows_by_name);
+
+        foreach (array_chunk($names, self::BATCH_SIZE) as $chunk) {
+            /** @var list<array<string, mixed>> $rows */
+            $rows = [];
+
+            foreach ($chunk as $name) {
+                $rows[] = $rows_by_name[$name];
+            }
+
+            $this->db->insert($table, $rows);
+        }
+
+        /** @var array<string, int> $ids */
+        $ids = [];
+
+        foreach (array_chunk($names, self::BATCH_SIZE) as $chunk) {
+            /** @var list<array{id: int|string, name: string}> $result */
+            $result = $this->db->select($table, ['id', 'name'], ['name' => $chunk]);
+
+            foreach ($result as $row) {
+                $ids[$row['name']] = (int) $row['id'];
+            }
+        }
+
+        // Поштучный добив: мультистроковая вставка пачки могла отклониться
+        // целиком из-за одного дубликата
+        foreach (array_diff($names, array_keys($ids)) as $name) {
+            $this->db->insert($table, [$rows_by_name[$name]]);
+
+            /** @var list<array{id: int|string, name: string}> $result */
+            $result = $this->db->select($table, ['id', 'name'], ['name' => $name]);
+
+            if (empty($result)) {
+                throw new RuntimeException(
+                    sprintf('Не удалось вставить строку "%s" в таблицу %s', $name, $table)
+                );
+            }
+
+            $ids[$result[0]['name']] = (int) $result[0]['id'];
+        }
+
+        return $ids;
+    }
+
+    /**
+     * id тегов по именам: существующие выбираются пачкой, недостающие
+     * создаются и перечитываются (insertRowsByName).
+     *
+     * @param string[] $tag_names
+     * @return array<string, int> имя тега => id
+     */
+    private function resolveTagIds(array $tag_names): array
+    {
+        /** @var array<string, int> $ids */
+        $ids = [];
+
+        foreach (array_chunk($tag_names, self::BATCH_SIZE) as $chunk) {
+            /** @var list<array{id: int|string, name: string}> $rows */
+            $rows = $this->db->select('tags', ['id', 'name'], ['name' => $chunk]);
+
+            foreach ($rows as $row) {
+                $ids[$row['name']] = (int) $row['id'];
+            }
+        }
+
+        $missing = array_values(array_diff($tag_names, array_keys($ids)));
+
+        if ($missing === []) {
+            return $ids;
+        }
+
+        /** @var array<string, array{name: string, file_count: int}> $rows_by_name */
+        $rows_by_name = [];
+
+        foreach ($missing as $name) {
+            $rows_by_name[$name] = ['name' => $name, 'file_count' => 0];
+        }
+
+        return $ids + $this->insertRowsByName('tags', $rows_by_name);
+    }
+
+    /**
+     * Общая часть пакетной простановки тегов: теги резолвятся пачкой
+     * (недостающие создаются), существующие связи файлов-тегов пропускаются,
+     * новые вставляются мультистроковыми запросами, счётчики tags.file_count
+     * инкрементируются дельтой — по одному запросу на затронутый тег.
+     *
+     * @param array<string, int> $file_ids имя файла => id файла
+     * @param array<string, string[]> $name_tags имя файла => теги
+     */
+    private function applyTagLinks(array $file_ids, array $name_tags): void
+    {
+        /** @var string[] $tag_names */
+        $tag_names = [];
+
+        foreach ($name_tags as $tags) {
+            foreach ($tags as $tag) {
+                $tag_names[] = $tag;
+            }
+        }
+
+        $tag_ids = $this->resolveTagIds(array_values(array_unique($tag_names)));
+
+        // Существующие связи — пачкой по file_id
+        /** @var array<string, true> $existing_links */
+        $existing_links = [];
+
+        foreach (array_chunk(array_values($file_ids), self::BATCH_SIZE) as $chunk) {
+            /** @var list<array{file_id: int|string, tag_id: int|string}> $rows */
+            $rows = $this->db->select('files_tags', ['file_id', 'tag_id'], ['file_id' => $chunk]);
+
+            foreach ($rows as $row) {
+                $existing_links[$row['file_id'] . ':' . $row['tag_id']] = true;
+            }
+        }
+
+        /** @var list<array{file_id: int, tag_id: int}> $new_links */
+        $new_links = [];
+        /** @var array<int, int> $counts */
+        $counts = [];
+
+        foreach ($name_tags as $name => $tags) {
+            $file_id = $file_ids[$name] ?? null;
+
+            // Файл не описан в базе — теги пропускаем
+            if ($file_id === null) {
+                continue;
+            }
+
+            foreach (array_unique($tags) as $tag) {
+                $tag_id = $tag_ids[$tag];
+
+                $key = $file_id . ':' . $tag_id;
+
+                if (isset($existing_links[$key])) {
+                    continue;
+                }
+
+                $new_links[] = ['file_id' => $file_id, 'tag_id' => $tag_id];
+                $counts[$tag_id] = ($counts[$tag_id] ?? 0) + 1;
+            }
+        }
+
+        foreach (array_chunk($new_links, self::BATCH_SIZE) as $chunk) {
+            $this->db->insert('files_tags', $chunk);
+        }
+
+        // Счётчик тега — одним запросом на тег (дельта новых связей)
+        foreach ($counts as $tag_id => $delta) {
+            $this->db->update('tags', ['file_count[+]' => $delta], ['id' => $tag_id]);
         }
     }
 }

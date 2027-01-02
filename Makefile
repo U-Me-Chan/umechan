@@ -1,5 +1,9 @@
 include .env
 
+# Число параллельных воркеров обходов filestore (hashing/миниатюры — CPU/IO-bound).
+# Переопределяется через .env или аргументом: make chan-backfill-file-meta FILESTORE_WORKERS=8
+FILESTORE_WORKERS ?= 4
+
 production:
 	docker compose --profile $(TARGET) up --build -d
 	docker exec umechan-db /bin/sh -c "mysql -u${MYSQL_USERNAME} -p${MYSQL_PASSWORD} -e 'CREATE DATABASE IF NOT EXISTS ${MYSQL_CHAN_DATABASE}'"
@@ -45,10 +49,32 @@ chan-set-public-board:
 	docker exec umechan-api php index.php boards:set-public $(tag)
 chan-unset-public-board:
 	docker exec umechan-api php index.php boards:unset-public $(tag)
+# Обход запускается FILESTORE_WORKERS процессами в контейнере: каждый получает
+# свою долю файлов (--workers/--worker), пересечений нет; wait по pid каждого
+# воркера пробрасывает ошибку любого из них в код возврата make
 chan-rebuild-thumbnails:
-	docker exec umechan-filestore php index.php files:rebuild-thumbnails $(latest_number)
+	@pids=""; \
+	for i in $$(seq 0 $$(( $(FILESTORE_WORKERS) - 1 ))); do \
+		docker exec umechan-filestore php index.php files:rebuild-thumbnails $(latest_number) --workers=$(FILESTORE_WORKERS) --worker=$$i & \
+		pids="$$pids $$!"; \
+	done; \
+	status=0; \
+	for pid in $$pids; do \
+		wait $$pid || status=1; \
+	done; \
+	exit $$status
+
 chan-backfill-file-meta:
-	docker exec umechan-filestore php index.php files:backfill-meta
+	@pids=""; \
+	for i in $$(seq 0 $$(( $(FILESTORE_WORKERS) - 1 ))); do \
+		docker exec umechan-filestore php index.php files:backfill-meta --workers=$(FILESTORE_WORKERS) --worker=$$i & \
+		pids="$$pids $$!"; \
+	done; \
+	status=0; \
+	for pid in $$pids; do \
+		wait $$pid || status=1; \
+	done; \
+	exit $$status
 
 chan-backup-filestore:
 	bash ./scripts/backup_filestore.sh

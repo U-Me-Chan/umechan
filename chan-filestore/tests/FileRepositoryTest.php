@@ -139,7 +139,7 @@ class FileRepositoryTest extends TestCase
         $this->file_repository->findMany(['limit' => 21]);
     }
 
-    public function testFindPostsForFile(): void
+    public function testFindPostsForFiles(): void
     {
         /** @var list<array{table: string, join: array<string, mixed>, columns: list<string>, where: array<string, mixed>}> $selects */
         $selects = [];
@@ -148,9 +148,23 @@ class FileRepositoryTest extends TestCase
             function (string $table, $join, $columns = null, $where = null) use (&$selects) {
                 $selects[] = ['table' => $table, 'join' => $join, 'columns' => $columns, 'where' => $where];
 
+                // Посты обходятся пачками по возрастанию id: пачка меньше
+                // POSTS_SCAN_CHUNK — обход завершается после первой пачки
                 return [
-                    ['id' => 1234567890123456, 'tag' => 'gdn', 'is_public' => 'yes'],
-                    ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
+                    [
+                        'id' => 1234567890123456,
+                        'message' => 'текст [![thumb](https://domain.tld/files/thumb.1q2w.jpeg)](https://domain.tld/files/1q2w.jpeg) и [ссылка](https://domain.tld/files/3e4r.webm)',
+                        'tag' => 'gdn',
+                        'is_public' => 'yes',
+                    ],
+                    [
+                        // Один файл упомянут дважды и как миниатюра — дедупликация;
+                        // миниатюра видео thumb.<имя>.jpeg — то же имя оригинала
+                        'id' => 9876543210987654,
+                        'message' => 'https://domain.tld/files/1q2w.jpeg https://domain.tld/files/thumb.1q2w.jpeg https://domain.tld/files/thumb.5t6y.webm.jpeg https://domain.tld/files/unknown.png',
+                        'tag' => 'te',
+                        'is_public' => 'no',
+                    ],
                 ];
             }
         );
@@ -159,22 +173,42 @@ class FileRepositoryTest extends TestCase
         $this->db->expects($this->exactly(0))->method('query');
         $this->db->expects($this->exactly(0))->method('quote');
 
-        $posts = $this->file_repository->findPostsForFile('1q2w.jpeg');
+        $map = $this->file_repository->findPostsForFiles(['1q2w.jpeg', '3e4r.webm', '5t6y.webm']);
 
+        // Ссылки на миниатюры (thumb.<имя>, thumb.<имя>.jpeg) дают те же имена
+        // оригиналов; файл не из списка обхода (unknown.png) отброшен;
+        // повторные ссылки того же поста схлопнуты
         $this->assertSame(
             [
-                ['id' => 1234567890123456, 'tag' => 'gdn', 'is_public' => 'yes'],
-                ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
+                '1q2w.jpeg' => [
+                    ['id' => 1234567890123456, 'tag' => 'gdn', 'is_public' => 'yes'],
+                    ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
+                ],
+                '3e4r.webm' => [
+                    ['id' => 1234567890123456, 'tag' => 'gdn', 'is_public' => 'yes'],
+                ],
+                '5t6y.webm' => [
+                    ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
+                ],
             ],
-            $posts
+            $map
         );
 
-        // Имя файла — значение условия [~] (LIKE), которое Medoo bind'ит
-        // параметром, а не интерполирует в SQL: спецсимволы его не «ломают»
+        // Один проход по posts: keyset-пагинация по id, пачка — LIMIT
         $this->assertSame('posts', $selects[0]['table']);
         $this->assertSame(['[><]boards' => ['posts.board_id' => 'id']], $selects[0]['join']);
-        $this->assertSame(['posts.id', 'boards.tag', 'boards.is_public'], $selects[0]['columns']);
-        $this->assertSame('%1q2w.jpeg%', $selects[0]['where']['posts.message[~]']);
+        $this->assertSame(['posts.id', 'posts.message', 'boards.tag', 'boards.is_public'], $selects[0]['columns']);
+        $this->assertSame(0, $selects[0]['where']['posts.id[>]']);
+        $this->assertSame(['posts.id' => 'ASC'], $selects[0]['where']['ORDER']);
+        $this->assertSame(500, $selects[0]['where']['LIMIT']);
+    }
+
+    public function testFindPostsForFilesWithEmptyNames(): void
+    {
+        // Пустой список — ни одного запроса к posts
+        $this->db->expects($this->exactly(0))->method('select');
+
+        $this->assertSame([], $this->file_repository->findPostsForFiles([]));
     }
 
     public function testSearchByTags(): void

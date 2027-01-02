@@ -400,4 +400,155 @@ class FileMetaRepositoryTest extends TestCase
 
         $this->assertEquals([], $this->repository->getTagsList());
     }
+
+    public function testFindExistingNames(): void
+    {
+        // Medoo при запросе одной колонки возвращает плоский массив значений
+        $this->mockSelect(['a.jpeg', 'b.jpeg']);
+
+        $this->assertSame(
+            ['a.jpeg', 'b.jpeg'],
+            $this->repository->findExistingNames(['a.jpeg', 'b.jpeg', 'c.jpeg'])
+        );
+    }
+
+    public function testSaveMetaBatchInsertsFilesAndTagsInBatches(): void
+    {
+        // Порядок выборок: id файлов до вставки (пусто) → id файлов после
+        // вставки → id тегов (пусто) → id тегов после вставки → существующие связи
+        $this->mockSelect(
+            [],
+            [['id' => 1, 'name' => 'a.jpeg'], ['id' => 2, 'name' => 'b.jpeg']],
+            [],
+            [['id' => 10, 'name' => 'type:video'], ['id' => 11, 'name' => 'type:image']],
+            []
+        );
+
+        $this->repository->saveMetaBatch([
+            'a.jpeg' => ['size' => 100, 'hash' => str_repeat('a', 64), 'tags' => ['type:video']],
+            'b.jpeg' => ['size' => 200, 'hash' => str_repeat('b', 64), 'tags' => ['type:image']],
+        ]);
+
+        // Файлы вставлены одной мультистроковой пачкой, а не по запросу на файл
+        $this->assertSame('files', $this->inserts[0]['table']);
+        $this->assertSame([
+            ['name' => 'a.jpeg', 'size' => 100, 'hash' => str_repeat('a', 64)],
+            ['name' => 'b.jpeg', 'size' => 200, 'hash' => str_repeat('b', 64)],
+        ], $this->inserts[0]['data']);
+
+        // Недостающие теги созданы пачкой
+        $this->assertSame('tags', $this->inserts[1]['table']);
+        $this->assertSame([
+            ['name' => 'type:video', 'file_count' => 0],
+            ['name' => 'type:image', 'file_count' => 0],
+        ], $this->inserts[1]['data']);
+
+        // Связи файлов-тегов — одной мультистроковой пачкой
+        $this->assertSame('files_tags', $this->inserts[2]['table']);
+        $this->assertSame([
+            ['file_id' => 1, 'tag_id' => 10],
+            ['file_id' => 2, 'tag_id' => 11],
+        ], $this->inserts[2]['data']);
+
+        // Счётчики обновлены дельтой — по одному запросу на тег,
+        // вместо инкремента на каждую связь
+        $this->assertSame('tags', $this->updates[0]['table']);
+        $this->assertSame(['file_count[+]' => 1], $this->updates[0]['data']);
+        $this->assertSame(['id' => 10], $this->updates[0]['where']);
+        $this->assertSame(['file_count[+]' => 1], $this->updates[1]['data']);
+        $this->assertSame(['id' => 11], $this->updates[1]['where']);
+    }
+
+    public function testSaveMetaBatchUpdatesExistingFileAndSkipsExistingLink(): void
+    {
+        // Файл и тег уже есть, связь уже проставлена — ничего не создаётся
+        $this->mockSelect(
+            [['id' => 1, 'name' => 'a.jpeg']],
+            [['id' => 10, 'name' => 'type:video']],
+            [['file_id' => 1, 'tag_id' => 10]]
+        );
+
+        $this->repository->saveMetaBatch([
+            'a.jpeg' => ['size' => 999, 'hash' => str_repeat('c', 64), 'tags' => ['type:video']],
+        ]);
+
+        // Существующий файл — обновлением size/hash, вставка не требуется
+        $this->assertSame([], $this->inserts);
+
+        $this->assertSame('files', $this->updates[0]['table']);
+        $this->assertSame(['size' => 999, 'hash' => str_repeat('c', 64)], $this->updates[0]['data']);
+        $this->assertSame(['id' => 1], $this->updates[0]['where']);
+    }
+
+    public function testSaveMetaBatchRecoversRowsRejectedByDuplicate(): void
+    {
+        // Мультистроковая вставка пачки отклонена целиком: параллельный воркер
+        // вставил 'a.jpeg' между выбором и вставкой (уникальный индекс молча
+        // отклоняет дубликат, PDO в режиме ERRMODE_SILENT). Пропавшая строка
+        // добивается поштучно, её id берётся выбором.
+        $this->mockSelect(
+            [],
+            [['id' => 2, 'name' => 'b.jpeg']],
+            [['id' => 1, 'name' => 'a.jpeg']],
+            [],
+            [['id' => 10, 'name' => 'type:video']],
+            []
+        );
+
+        $this->repository->saveMetaBatch([
+            'a.jpeg' => ['size' => 100, 'hash' => str_repeat('a', 64), 'tags' => ['type:video']],
+            'b.jpeg' => ['size' => 200, 'hash' => str_repeat('b', 64), 'tags' => ['type:video']],
+        ]);
+
+        // Пачка с обоими файлами…
+        $this->assertSame('files', $this->inserts[0]['table']);
+        $this->assertCount(2, $this->inserts[0]['data']);
+
+        // …и поштучный добив пропавшей строки
+        $this->assertSame('files', $this->inserts[1]['table']);
+        $this->assertSame([['name' => 'a.jpeg', 'size' => 100, 'hash' => str_repeat('a', 64)]], $this->inserts[1]['data']);
+
+        // Обе связи созданы, счётчик тега — дельтой 2 одним запросом
+        $this->assertSame('files_tags', $this->inserts[3]['table']);
+        $this->assertSame([
+            ['file_id' => 1, 'tag_id' => 10],
+            ['file_id' => 2, 'tag_id' => 10],
+        ], $this->inserts[3]['data']);
+
+        $this->assertSame(['file_count[+]' => 2], $this->updates[0]['data']);
+        $this->assertSame(['id' => 10], $this->updates[0]['where']);
+    }
+
+    public function testAddTagLinksBatchSkipsFileWithoutMeta(): void
+    {
+        // 'b.jpeg' в базе нет (метаданные не записаны) — его теги пропускаются;
+        // связь a ↔ post:1 уже существует
+        $this->mockSelect(
+            [['id' => 1, 'name' => 'a.jpeg']],
+            [['id' => 10, 'name' => 'post:1'], ['id' => 11, 'name' => 'board:gdn']],
+            [['file_id' => 1, 'tag_id' => 10]]
+        );
+
+        $this->repository->addTagLinksBatch([
+            'a.jpeg' => ['post:1', 'board:gdn'],
+            'b.jpeg' => ['post:1'],
+        ]);
+
+        // Новая связь одна: a ↔ board:gdn
+        $this->assertSame('files_tags', $this->inserts[0]['table']);
+        $this->assertSame([['file_id' => 1, 'tag_id' => 11]], $this->inserts[0]['data']);
+
+        // Счётчик — дельтой, одним запросом на затронутый тег
+        $this->assertSame(['file_count[+]' => 1], $this->updates[0]['data']);
+        $this->assertSame(['id' => 11], $this->updates[0]['where']);
+    }
+
+    public function testAddTagLinksBatchOnEmptyInput(): void
+    {
+        $this->db->expects($this->exactly(0))->method('select');
+        $this->db->expects($this->exactly(0))->method('insert');
+        $this->db->expects($this->exactly(0))->method('update');
+
+        $this->repository->addTagLinksBatch([]);
+    }
 }

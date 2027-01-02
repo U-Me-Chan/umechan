@@ -6,14 +6,24 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Console\Input\InputOption;
 use IH\Services\Files;
 use IH\FileRepository;
+use IH\FileMetaRepository;
+use IH\Exceptions\InvalidTag;
+use IH\Utils\WorkerShard;
 
 final class BackfillFileMeta extends Command
 {
+    // Прогресс сообщается не на каждый файл, а через каждые N: вывод
+    // каждой строки через docker exec — заметная часть накладных расходов
+    // обхода на десятках тысяч файлов
+    private const PROGRESS_INTERVAL = 500;
+
     public function __construct(
         private Files $files_service,
-        private FileRepository $file_repository
+        private FileRepository $file_repository,
+        private FileMetaRepository $file_meta_repository
     ) {
         parent::__construct();
     }
@@ -22,57 +32,133 @@ final class BackfillFileMeta extends Command
     {
         $this
             ->setName('files:backfill-meta')
-            ->setDescription('Заполняет метаданные файлов (размер, хеш, системные теги) и проставляет теги постов, досок и рейтингов');
+            ->setDescription('Заполняет метаданные файлов (размер, хеш, системные теги) и проставляет теги постов, досок и рейтингов')
+            ->addOption('workers', null, InputOption::VALUE_REQUIRED, 'Общее число воркеров обхода', 1)
+            ->addOption('worker', null, InputOption::VALUE_REQUIRED, 'Номер воркера, от нуля', 0);
     }
 
     public function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
 
-        $io->info('Пройдусь по всем файлам и заполню для них метаданные');
+        $workers = max(1, (int) $input->getOption('workers'));
+        $worker  = (int) $input->getOption('worker');
+
+        if ($worker < 0 || $worker >= $workers) {
+            $io->error(sprintf(
+                'Номер воркера %d вне диапазона: воркеры нумеруются от нуля до %d',
+                $worker,
+                $workers - 1
+            ));
+
+            return Command::FAILURE;
+        }
+
+        $io->info(sprintf('Заполняю метаданные файлов: воркер %d из %d', $worker + 1, $workers));
 
         // Источник — директория файлов, а не база: её состояние может
         // расходиться с БД (например, после восстановления из бекапа)
         /** @var string[] $names */
         $names = $this->files_service->getDirectoryFileNames();
 
-        $count  = sizeof($names);
+        // Доля файлов этого воркера: остальные обрабатывают другие воркеры
+        $names = WorkerShard::slice($names, $worker, $workers);
+
+        $count = sizeof($names);
+
+        if ($count === 0) {
+            $io->info('Файлов для этого воркера нет');
+
+            return Command::SUCCESS;
+        }
+
+        // Карта «имя файла → посты» строится одним проходом по posts:
+        // поиск по LIKE «%имя%» для каждого файла — полный скан таблицы
+        // posts на каждый файл
+        /** @var array<string, list<array{id: int|string, tag: string, is_public: string}>> $posts_map */
+        $posts_map = $this->file_repository->findPostsForFiles($names);
+
+        // Файлы с готовыми метаданными пропускаем: хеширование содержимого —
+        // самая дорогая часть обхода, повторный расчёт не нужен
+        /** @var array<string, true> $existing */
+        $existing = array_flip($this->file_meta_repository->findExistingNames($names));
+
+        /** @var array<string, array{size: int, hash: string, tags: string[]}> $metas */
+        $metas = [];
         $failed = 0;
 
-        for ($i = 0; $i < $count; ++$i) {
-            $name = $names[$i];
+        foreach ($names as $index => $name) {
+            if (isset($existing[$name])) {
+                continue;
+            }
 
             try {
-                if ($this->files_service->backfillFileMeta($name)) {
-                    $io->info("Файл {$name}: метаданные записаны");
-                } else {
-                    $io->info("Файл {$name}: метаданные уже существуют");
-                }
-
-                // Системные теги поста: пост, доска, рейтинг (непубличная доска — nsfw)
-                foreach ($this->file_repository->findPostsForFile($name) as $post) {
-                    $this->files_service->tagFileFromPost(
-                        $name,
-                        (int) $post['id'],
-                        $post['tag'],
-                        $post['is_public'] === 'yes'
-                    );
-
-                    $io->info("Файл {$name}: применены теги поста #{$post['id']} с доски {$post['tag']}");
-                }
+                $metas[$name] = $this->files_service->readFileMeta($name);
             } catch (\Throwable $e) {
                 ++$failed;
                 $io->error("Файл {$name}: ошибка — " . $e::class . ': ' . $e->getMessage());
             }
 
-            $io->info('Осталось ' . ($count - ($i + 1)));
+            if ($index % self::PROGRESS_INTERVAL === 0) {
+                $io->info(sprintf('Обработано %d из %d файлов, ошибок: %d', $index + 1, $count, $failed));
+            }
+        }
+
+        // Пакетная запись: файлы и теги — мультистроковыми запросами пачками,
+        // вместо запроса на каждый файл
+        if ($metas !== []) {
+            try {
+                $this->file_meta_repository->saveMetaBatch($metas);
+            } catch (\Throwable $e) {
+                $io->error('Пакетная запись метаданных: ' . $e::class . ': ' . $e->getMessage());
+            }
+        }
+
+        // Системные теги поста: пост, доска, рейтинг (непубличная доска — nsfw).
+        // Проставляются и для файлов с готовыми метаданными — теги постов
+        // могли появиться позже метаданных
+        /** @var array<string, string[]> $name_tags */
+        $name_tags = [];
+
+        foreach ($posts_map as $name => $posts) {
+            foreach ($posts as $post) {
+                try {
+                    $tags = $this->files_service->postTags(
+                        (int) $post['id'],
+                        $post['tag'],
+                        $post['is_public'] === 'yes'
+                    );
+                } catch (InvalidTag $e) {
+                    ++$failed;
+                    $io->error("Файл {$name}: теги поста #{$post['id']} отклонены — " . $e::class);
+
+                    continue;
+                }
+
+                foreach ($tags as $tag) {
+                    $name_tags[$name][] = $tag;
+                }
+            }
+        }
+
+        if ($name_tags !== []) {
+            try {
+                $this->file_meta_repository->addTagLinksBatch($name_tags);
+            } catch (\Throwable $e) {
+                $io->error('Пакетная простановка тегов: ' . $e::class . ': ' . $e->getMessage());
+            }
         }
 
         if ($failed > 0) {
-            $io->warning("Ошибок при заполнении метаданных: {$failed}");
+            $io->warning("Ошибок при обходе: {$failed}");
         }
 
-        $io->success('Обход файлов завершён');
+        $io->success(sprintf(
+            'Обход завершён: файлов %d, метаданных записано %d, ошибок %d',
+            $count,
+            sizeof($metas),
+            $failed
+        ));
 
         return Command::SUCCESS;
     }

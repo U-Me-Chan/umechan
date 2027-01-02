@@ -8,6 +8,14 @@ use IH\Utils\FilePath;
 
 class FileRepository
 {
+    // Пачка постов за один keyset-шаг: message может быть длинным, пачка
+    // ограничивает объём данных, загружаемых за один запрос
+    private const POSTS_SCAN_CHUNK = 500;
+
+    // Ссылка на файл в сообщении поста: /files/<имя>. Имя файла — идентификатор
+    // вида «<uniqid>.<расширение>», символы [A-Za-z0-9._-] покрывают его целиком
+    private const FILE_REFERENCE_REGEXP = '#/files/([A-Za-z0-9._-]+)#';
+
     public function __construct(
         private Medoo $db,
         private string $static_url,
@@ -95,30 +103,92 @@ class FileRepository
     }
 
     /**
-     * Посты, ссылающиеся на файл (по имени файла в сообщении), вместе с их досками.
+     * Карта «имя файла → посты, ссылающиеся на него», вместе с их досками.
      *
      * Источник данных для консольных утилит: связь файл-пост ищется по базе.
      * HTTP API связи из тегов post:<id> не использует.
      *
-     * Имя файла уходит значением условия [~] (LIKE) — Medoo привязывает
-     * его bind-параметром, интерполяция в SQL невозможна.
+     * Проход по posts — один, пачками по возрастанию id (keyset-пагинация):
+     * поиск по LIKE «%имя%» для каждого файла означал полный скан таблицы
+     * posts на каждый файл (десятки тысяч файлов × скан таблицы).
      *
-     * @return list<array{id: int|string, tag: string, is_public: string}>
+     * Имя файла извлекается из message по маске ссылки хранилища
+     * «/files/<имя>» — именно так посты ссылаются на файлы; ссылка на миниатюру
+     * «/files/thumb.<имя>» даёт то же имя оригинала (префикс миниатюры
+     * отбрасывается).
+     *
+     * @param string[] $names имена файлов, для которых нужны посты
+     * @return array<string, list<array{id: int|string, tag: string, is_public: string}>>
      */
-    public function findPostsForFile(string $filename): array
+    public function findPostsForFiles(array $names): array
     {
-        /** @var list<array{id: int|string, tag: string, is_public: string}> $posts */
-        $posts = $this->db->select(
-            'posts',
-            ['[><]boards' => ['posts.board_id' => 'id']],
-            ['posts.id', 'boards.tag', 'boards.is_public'],
-            [
-                'posts.message[~]' => '%' . $filename . '%',
-                'ORDER' => ['posts.id' => 'ASC'],
-            ]
-        );
+        if ($names === []) {
+            return [];
+        }
 
-        return $posts;
+        /** @var array<string, true> $wanted */
+        $wanted = array_flip($names);
+
+        /** @var array<string, list<array{id: int|string, tag: string, is_public: string}>> $posts_map */
+        $posts_map = [];
+        /** @var array<string, array<int, true>> $seen */
+        $seen = [];
+
+        // Посты обходятся пачками по возрастанию id: каждый пост читается
+        // один раз, а курсор — последний прочитанный id (keyset-пагинация)
+        $last_id = 0;
+
+        do {
+            /** @var list<array{id: int|string, message: string, tag: string, is_public: string}> $posts */
+            $posts = $this->db->select(
+                'posts',
+                ['[><]boards' => ['posts.board_id' => 'id']],
+                ['posts.id', 'posts.message', 'boards.tag', 'boards.is_public'],
+                [
+                    'posts.id[>]' => $last_id,
+                    'ORDER' => ['posts.id' => 'ASC'],
+                    'LIMIT' => self::POSTS_SCAN_CHUNK,
+                ]
+            );
+
+            if (empty($posts)) {
+                break;
+            }
+
+            foreach ($posts as $post) {
+                $last_id = max($last_id, (int) $post['id']);
+
+                // Ссылки вида /files/<имя>: оригинал или миниатюра
+                // (каст строкой — message может быть NULL, preg_match_all
+                // на null в PHP 8+ бросает TypeError)
+                preg_match_all(self::FILE_REFERENCE_REGEXP, (string) $post['message'], $matches);
+
+                foreach ($matches[1] as $reference) {
+                    // Ссылка на миниатюру — то же имя оригинала без префикса
+                    $name = FilePath::withoutThumbnailPrefix($reference);
+
+                    // Файл не из списка обхода — пост нам не нужен
+                    if (!isset($wanted[$name])) {
+                        continue;
+                    }
+
+                    // Один пост может ссылаться на файл несколько раз
+                    if (isset($seen[$name][$post['id']])) {
+                        continue;
+                    }
+
+                    $seen[$name][$post['id']] = true;
+
+                    $posts_map[$name][] = [
+                        'id' => $post['id'],
+                        'tag' => $post['tag'],
+                        'is_public' => $post['is_public'],
+                    ];
+                }
+            }
+        } while (count($posts) === self::POSTS_SCAN_CHUNK);
+
+        return $posts_map;
     }
 
     /**

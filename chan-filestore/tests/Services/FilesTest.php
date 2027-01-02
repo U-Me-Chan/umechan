@@ -309,53 +309,45 @@ class FilesTest extends TestCase
         $this->files_service->tagFileFromPost('1q2w.jpeg', -1, 'gdn', false);
     }
 
-    public function testBackfillSkipsExistingMeta(): void
-    {
-        $this->file_meta_repository->method('hasMeta')->willReturn(true);
-        $this->file_meta_repository->expects($this->exactly(0))->method('saveMeta');
-
-        $this->assertFalse($this->files_service->backfillFileMeta('1q2w3e4r.jpeg'));
-    }
-
-    public function testBackfillWritesMeta(): void
+    public function testReadFileMeta(): void
     {
         $filepath = '/tmp/1q2w3e4r.jpeg';
         $content = 'test content';
         file_put_contents($filepath, $content);
 
         try {
-            $this->file_meta_repository->method('hasMeta')->willReturn(false);
             $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::video);
 
-            $this->file_meta_repository->expects($this->once())
-                ->method('saveMeta')
-                ->with(
-                    '1q2w3e4r.jpeg',
-                    strlen($content),
-                    hash('sha256', $content),
-                    ['type:video']
-                );
+            // Расчёт только — запись в базу выполняется пакетно (saveMetaBatch),
+            // сервис не делает запросов к репозиторию метаданных
+            $this->file_meta_repository->expects($this->exactly(0))->method('saveMeta');
 
-            $this->assertTrue($this->files_service->backfillFileMeta('1q2w3e4r.jpeg'));
+            $meta = $this->files_service->readFileMeta('1q2w3e4r.jpeg');
+
+            // Форма совместима с FileMetaRepository::saveMetaBatch
+            $this->assertSame([
+                'size' => strlen($content),
+                'hash' => hash('sha256', $content),
+                'tags' => ['type:video'],
+            ], $meta);
         } finally {
             unlink($filepath);
         }
     }
 
-    public function testBackfillUnsupportedFile(): void
+    public function testReadFileMetaUnsupported(): void
     {
         $filepath = '/tmp/1q2w3e4r.jpeg';
         file_put_contents($filepath, 'test content');
 
         try {
-            $this->file_meta_repository->method('hasMeta')->willReturn(false);
             $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::unsupported);
 
             $this->file_meta_repository->expects($this->exactly(0))->method('saveMeta');
 
             $this->expectException(FileUnsupportedMimetype::class);
 
-            $this->files_service->backfillFileMeta('1q2w3e4r.jpeg');
+            $this->files_service->readFileMeta('1q2w3e4r.jpeg');
         } finally {
             unlink($filepath);
         }
