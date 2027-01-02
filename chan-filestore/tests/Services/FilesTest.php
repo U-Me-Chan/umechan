@@ -6,6 +6,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use IH\Enums\Filetype;
 use IH\Exceptions\FileDuplicate;
 use IH\Exceptions\FileMetaNotFound;
+use IH\Exceptions\FileTooLarge;
 use IH\Exceptions\FileUnsupportedMimetype;
 use IH\Exceptions\InvalidTag;
 use IH\File;
@@ -130,6 +131,36 @@ class FilesTest extends TestCase
         $this->files_service->uploadFile($file);
     }
 
+    public function testUploadFileWithOversizedImageIsRejected(): void
+    {
+        $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::image);
+
+        /** @var MockObject|UploadedFile */
+        $file = $this->createMock(UploadedFile::class);
+
+        // Пиксельная бомба: огромные размеры в заголовке, пиксельные данные
+        // не нужны — getimagesize читает только заголовок
+        $temp_path = tempnam(sys_get_temp_dir(), 'upload');
+        file_put_contents($temp_path, $this->minimalPng(65535, 65535));
+
+        $file->method('getRealPath')->willReturn($temp_path);
+
+        // Отбито до вычисления хеша и переноса: на диск ничего не пишем,
+        // запросов к базе нет
+        $file->expects($this->never())->method('move');
+        $this->thumbnail_creator->expects($this->never())->method('execute');
+        $this->file_meta_repository->expects($this->never())->method('hasHash');
+        $this->file_meta_repository->expects($this->never())->method('saveMeta');
+
+        try {
+            $this->expectException(FileTooLarge::class);
+
+            $this->files_service->uploadFile($file);
+        } finally {
+            unlink($temp_path);
+        }
+    }
+
     public function testUploadFileSavesMeta(): void
     {
         $this->finfo_mimetype_extractor->method('extract')->willReturn(Filetype::image);
@@ -138,8 +169,10 @@ class FilesTest extends TestCase
         $file = $this->createMock(UploadedFile::class);
 
         // Временный файл с содержимым: move() переносит именно его,
-        // поэтому хеш до и после переноса одинаковый
-        $content = 'test content';
+        // поэтому хеш до и после переноса одинаковый. Содержимое — PNG
+        // с заголовком в пределах лимита размеров (иначе загрузка
+        // отбивается проверкой размеров)
+        $content = $this->minimalPng(320, 240);
         $temp_path = tempnam(sys_get_temp_dir(), 'upload');
         file_put_contents($temp_path, $content);
 

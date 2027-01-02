@@ -9,6 +9,7 @@ use IH\Enums\Orientation;
 use IH\Enums\Rating;
 use IH\Exceptions\FileDuplicate;
 use IH\Exceptions\FileNotUploaded;
+use IH\Exceptions\FileTooLarge;
 use IH\Exceptions\FileUnsupportedMimetype;
 use IH\Exceptions\InvalidTag;
 use IH\File;
@@ -16,6 +17,7 @@ use IH\FileCollection;
 use IH\FileMetaRepository;
 use IH\FileRepository;
 use IH\Services\MimetypeExtractor;
+use IH\Services\Thumbnailers\ImageThumbnailer;
 use IH\Services\VideoProbe;
 use IH\Utils\DirectoryIterator;
 use IH\Utils\FilePath;
@@ -137,6 +139,14 @@ class Files
     public function uploadFile(ReceivedFile $file): File
     {
         $mimetype = $this->extractMimetype($file->getRealPath());
+
+        // Изображения с огромными размерами — ресурсная бомба: декодирование
+        // такого файла роняет воркер fpm (Imagick выделяет нативную память
+        // вне кучи PHP — memory_limit не спасает). Отбиваем до вычисления
+        // хеша и переноса файла: на диске не остаётся сироты
+        if ($mimetype === Filetype::image) {
+            $this->assertImageDimensions($file->getRealPath());
+        }
 
         // Дубликаты отбиваем до переноса файла: хеш считаем с временного
         // файла, при совпадении с базой ничего не сохраняем на диск
@@ -359,6 +369,26 @@ class Files
         }
 
         return $mimetype;
+    }
+
+    /**
+     * Стороны изображения не больше ImageThumbnailer::MAX_SIDE. Проверка
+     * до переноса файла на диск: getimagesize читает только заголовок,
+     * декодирования нет. Непрочитаемый заголовок (getimagesize === false)
+     * здесь не отбивается — файл отклонят последующие стадии обработки
+     * (декодирование ImageMagick, обход CLI).
+     */
+    private function assertImageDimensions(string $filepath): void
+    {
+        // @ — предупреждение getimagesize о не-изображении подавляется:
+        // до этого места доходят только подтверждённые изображения
+        $dimensions = @getimagesize($filepath);
+
+        if ($dimensions !== false
+            && ((int) $dimensions[0] > ImageThumbnailer::MAX_SIDE
+                || (int) $dimensions[1] > ImageThumbnailer::MAX_SIDE)) {
+            throw new FileTooLarge();
+        }
     }
 
     /**

@@ -8,6 +8,16 @@ use IH\Utils\FilePath;
 
 class ImageThumbnailer implements Thumbnailer
 {
+    // Порог размера изображения: файл больше порога по стороне роняет
+    // воркер fpm при декодировании — Imagick выделяет нативную память вне
+    // кучи PHP (memory_limit не спасает). ImageMagick сверяет порог с
+    // заголовком (IHDR) до выделения буфера пикселей, поэтому бомба
+    // отклоняется на стадии чтения, не доходя до декодирования.
+    //
+    // То же значение проверяется в Files::uploadFile до переноса файла
+    // на диск — источник правды: этот класс
+    public const MAX_SIDE = 8192;
+
     private \Imagick $image;
 
     public static function getType(): Filetype
@@ -19,6 +29,11 @@ class ImageThumbnailer implements Thumbnailer
         private string $upload_dir_path
     ) {
         $this->image = new \Imagick();
+
+        // Жёсткий барьер до декодирования: ImageMagick отклоняет
+        // изображение с стороной больше порога на стадии заголовка (IHDR)
+        $this->image->setResourceLimit(\Imagick::RESOURCETYPE_WIDTH, self::MAX_SIDE);
+        $this->image->setResourceLimit(\Imagick::RESOURCETYPE_HEIGHT, self::MAX_SIDE);
     }
 
     public function readFromFile(string $filename): void

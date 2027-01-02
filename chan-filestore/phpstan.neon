@@ -10,6 +10,10 @@ parameters:
 		- "#Method [a-zA-Z0-9\\_\\\\:\\(\\)]+ has parameter \\$[a-zA-Z0-9_]+ with no value type specified in iterable type array#"
 		- "#Method [a-zA-Z0-9\\_\\\\:\\(\\)]+ return type has no value type specified in iterable type array#"
 		- "#Property [a-zA-Z0-9\\$\\_\\\\:\\(\\)]+ type has no value type specified in iterable type array#"
+		# imagick-расширение регистрирует RESOURCETYPE_* константы в рантайме
+		# (addConstant в C-коде) — в стабах phpstan их нет, в реальном расширении они есть
+		# (проверено на собранном образе: ImageMagick 7.1.2, ext imagick 3.8.2)
+		- "#Access to undefined constant Imagick::RESOURCETYPE#"
 		# Medoo::select()/count() гибкие (func_get_args); phpstan путается между @method-оверлоадами
 		# из docblock самого Medoo и реальной сигнатурой метода (count объявлен как
 		# "count(string $table, array $where)", хотя $where опционален)
