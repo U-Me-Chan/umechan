@@ -55,7 +55,9 @@ $file_repo = new FileRepository($db, $_ENV['STATIC_URL'], $file_meta_repository)
 
 // Директория обходится только консольными утилитами: её состояние может
 // расходиться с базой (например, после восстановления из бекапа). Служебные
-// файлы (миниатюры thumb.*, удалённые deleted.*) исключает Files::getDirectoryFileNames
+// файлы (миниатюры thumb.*, удалённые deleted.*) исключает Files::getDirectoryFileNames.
+// Обход ленивый: glob() выполняется при первом обращении, а не при создании,
+// поэтому создание на каждый HTTP-запрос бесплатно
 $directory_iterator = new DirectoryIterator($files_path . '*');
 
 $files_service = new Files(
