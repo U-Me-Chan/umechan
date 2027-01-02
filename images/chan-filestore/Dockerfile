@@ -27,7 +27,7 @@ WORKDIR /var/www/html
 
 FROM base AS production
 WORKDIR /var/www/html
-COPY images/chan-filestore/php-logging.conf /usr/local/etc/php-fmp.d/logging.conf
+COPY images/chan-filestore/php-logging.conf /usr/local/etc/php-fpm.d/logging.conf
 COPY chan-filestore/index.php .
 COPY chan-filestore/src ./src
 COPY --from=filestore-deps /app/vendor ./vendor
