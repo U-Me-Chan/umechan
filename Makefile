@@ -51,7 +51,8 @@ chan-unset-public-board:
 	docker exec umechan-api php index.php boards:unset-public $(tag)
 # Обход запускается FILESTORE_WORKERS процессами в контейнере: каждый получает
 # свою долю файлов (--workers/--worker), пересечений нет; wait по pid каждого
-# воркера пробрасывает ошибку любого из них в код возврата make
+# воркера: в код возврата make уходит код самого старшего падения — по нему
+# видно, чем именно умер воркер (255 — фатальная ошибка PHP, 137 — SIGKILL)
 chan-rebuild-thumbnails:
 	@pids=""; \
 	for i in $$(seq 0 $$(( $(FILESTORE_WORKERS) - 1 ))); do \
@@ -60,7 +61,9 @@ chan-rebuild-thumbnails:
 	done; \
 	status=0; \
 	for pid in $$pids; do \
-		wait $$pid || status=1; \
+		wait $$pid; \
+		code=$$?; \
+		if [ $$code -gt $$status ]; then status=$$code; fi; \
 	done; \
 	exit $$status
 
@@ -72,7 +75,9 @@ chan-backfill-file-meta:
 	done; \
 	status=0; \
 	for pid in $$pids; do \
-		wait $$pid || status=1; \
+		wait $$pid; \
+		code=$$?; \
+		if [ $$code -gt $$status ]; then status=$$code; fi; \
 	done; \
 	exit $$status
 

@@ -19,8 +19,8 @@ class DirectoryIteratorTest extends TestCase
 
     public function testCurrent(): void
     {
-        $this->assertInstanceOf(SplFileInfo::class, $this->iterator->current());
-        $this->assertEquals(__FILE__, $this->iterator->current()->getPathname());
+        // Обход отдаёт пути строками, а не объекты SplFileInfo
+        $this->assertSame(__FILE__, $this->iterator->current());
     }
 
     public function testNext(): void

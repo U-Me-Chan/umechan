@@ -21,7 +21,6 @@ use IH\Services\Thumbnailers\ImageThumbnailer;
 use IH\Services\VideoProbe;
 use IH\Utils\DirectoryIterator;
 use IH\Utils\FilePath;
-use SplFileInfo;
 
 class Files
 {
@@ -71,14 +70,14 @@ class Files
      */
     public function getDirectoryFileNames(): array
     {
-        /** @var SplFileInfo[] $files */
-        $files = $this->directory_iterator->getSlice(0, PHP_INT_MAX);
+        /** @var string[] $paths */
+        $paths = $this->directory_iterator->getSlice(0, PHP_INT_MAX);
 
         /** @var string[] $names */
         $names = [];
 
-        foreach ($files as $file) {
-            $name = $file->getBasename();
+        foreach ($paths as $path) {
+            $name = basename($path);
 
             // Миниатюра или удалённый файл — не оригинальная загрузка
             if (FilePath::isServiceFile($name)) {

@@ -72,6 +72,12 @@ $files_service = new Files(
 );
 
 if (PHP_SAPI == 'cli') {
+    // Фатальные ошибки CLI (например, исчерпание памяти при обходе
+    // большого хранилища) должны быть видимы: в production-образе
+    // display_errors глобально Off (закрыт для HTTP, см. историю),
+    // и без него падение молчит — остаётся только ненулевой код возврата
+    ini_set('display_errors', '1');
+
     $app = new Application('ChanFilestore');
     $app->addCommands([new RebuildThumbnails($files_service), new BackfillFileMeta($files_service, $file_repo, $file_meta_repository)]);
 

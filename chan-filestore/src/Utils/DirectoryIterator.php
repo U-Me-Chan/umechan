@@ -5,7 +5,7 @@ namespace IH\Utils;
 use FilesystemIterator;
 use GlobIterator;
 use LimitIterator;
-use SplFileInfo;
+use RuntimeException;
 
 /**
  * Ленивый обход директории: glob() всего каталога выполняется при первом
@@ -13,6 +13,10 @@ use SplFileInfo;
  * дёшев — объект можно безопасно создавать на каждый HTTP-запрос
  * (index.php создаёт его до разделения SAPI), хотя обход директории
  * нужен только консольным утилитам (Files::getDirectoryFileNames).
+ *
+ * Итератор отдаёт пути строк, а не SplFileInfo: объекты этого класса
+ * в PHP 8.4+ занимают килобайты памяти каждый, и список обхода из них
+ * на больших хранилищах выедает memory_limit ещё до всякой обработки.
  */
 class DirectoryIterator
 {
@@ -25,16 +29,21 @@ class DirectoryIterator
         $this->pattern = $pattern;
     }
 
+    /**
+     * Срез обхода: пути файлов строками (CURRENT_AS_PATHNAME).
+     *
+     * @return string[]
+     */
     public function getSlice(int $offset, int $limit): array
     {
-        $files = [];
+        $paths = [];
 
-        /** @var SplFileInfo  $file */
-        foreach (new LimitIterator($this->iterator(), $offset, $limit) as $file) {
-            $files[] = $file;
+        /** @var string $path */
+        foreach (new LimitIterator($this->iterator(), $offset, $limit) as $path) {
+            $paths[] = $path;
         }
 
-        return $files;
+        return $paths;
     }
 
     public function rewind(): void
@@ -47,9 +56,19 @@ class DirectoryIterator
         return $this->iterator()->count();
     }
 
-    public function current(): SplFileInfo
+    /**
+     * Текущий путь; за концом обхода — RuntimeException (явный контракт
+     * вместо внутренней прихоти итератора).
+     */
+    public function current(): string
     {
-        return $this->iterator()->current();
+        $iterator = $this->iterator();
+
+        if (!$iterator->valid()) {
+            throw new RuntimeException('Итератор исчерпан');
+        }
+
+        return $iterator->current();
     }
 
     public function next(): void
@@ -65,7 +84,7 @@ class DirectoryIterator
     {
         return new GlobIterator(
             $pattern,
-            FilesystemIterator::CURRENT_AS_FILEINFO | FilesystemIterator::SKIP_DOTS
+            FilesystemIterator::CURRENT_AS_PATHNAME | FilesystemIterator::SKIP_DOTS
         );
     }
 

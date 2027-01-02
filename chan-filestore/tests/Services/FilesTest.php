@@ -74,25 +74,15 @@ class FilesTest extends TestCase
 
     public function testGetDirectoryFileNames(): void
     {
-        /** @var MockObject|\SplFileInfo */
-        $file_jpeg = $this->createMock(\SplFileInfo::class);
-        $file_jpeg->method('getBasename')->willReturn('1q2w3e4r.jpeg');
-
-        /** @var MockObject|\SplFileInfo */
-        $file_webm = $this->createMock(\SplFileInfo::class);
-        $file_webm->method('getBasename')->willReturn('a1q2w3e4r.webm');
-
-        /** @var MockObject|\SplFileInfo */
-        $thumb = $this->createMock(\SplFileInfo::class);
-        $thumb->method('getBasename')->willReturn('thumb.1q2w3e4r.jpeg');
-
-        /** @var MockObject|\SplFileInfo */
-        $deleted = $this->createMock(\SplFileInfo::class);
-        $deleted->method('getBasename')->willReturn('deleted.x.jpeg');
-
+        // Обход отдаёт пути файлов строками, а не объекты SplFileInfo
         $this->directory_iterator->method('getSlice')
             ->with(0, PHP_INT_MAX)
-            ->willReturn([$file_jpeg, $thumb, $deleted, $file_webm]);
+            ->willReturn([
+                '/tmp/1q2w3e4r.jpeg',
+                '/tmp/thumb.1q2w3e4r.jpeg',
+                '/tmp/deleted.x.jpeg',
+                '/tmp/a1q2w3e4r.webm',
+            ]);
 
         // Служебные файлы (миниатюры и удалённые) исключены, имена отсортированы
         $this->assertSame(['1q2w3e4r.jpeg', 'a1q2w3e4r.webm'], $this->files_service->getDirectoryFileNames());
