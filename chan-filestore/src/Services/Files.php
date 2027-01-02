@@ -160,7 +160,10 @@ class Files
             throw new FileDuplicate();
         }
 
-        $extension = strtolower($file->getClientOriginalExtension());
+        // Расширение — из фактического MIME файла, а не из имени,
+        // присланного клиентом: whitelist форматов гарантированно
+        // (метасимволы, длинное/пустое расширение, чужие форматы отбиваются)
+        $extension = $this->mimetype_extractor->extension($file->getRealPath());
         $name      = uniqid();
 
         $filename = "{$name}.{$extension}";

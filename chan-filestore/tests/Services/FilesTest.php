@@ -177,7 +177,10 @@ class FilesTest extends TestCase
         file_put_contents($temp_path, $content);
 
         $file->method('getRealPath')->willReturn($temp_path);
-        $file->method('getClientOriginalExtension')->willReturn('jpeg');
+
+        // Расширение выводится из MIME содержимого (PNG), а не из имени,
+        // присланного клиентом
+        $this->finfo_mimetype_extractor->method('extension')->willReturn('png');
 
         $uploaded_path = null;
 
@@ -193,7 +196,7 @@ class FilesTest extends TestCase
         $this->file_meta_repository->expects($this->once())
             ->method('saveMeta')
             ->willReturnCallback(function (string $name, int $size, string $hash, array $tags) use ($content) {
-                $this->assertMatchesRegularExpression('/^[0-9a-z]+\.jpeg$/', $name);
+                $this->assertMatchesRegularExpression('/^[0-9a-z]+\.png$/', $name);
                 $this->assertEquals(strlen($content), $size);
                 $this->assertEquals(hash('sha256', $content), $hash);
                 $this->assertEquals(['type:image'], $tags);
