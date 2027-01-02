@@ -2,3 +2,6 @@ data/*
 .env
 .projectile
 docker-compose.override.yml
+
+# Рабочие документы для сессий анализа — не код
+chan-filestore-plan.md
