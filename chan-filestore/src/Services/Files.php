@@ -14,7 +14,10 @@ use IH\File;
 use IH\FileCollection;
 use IH\FileMetaRepository;
 use IH\FileRepository;
-use IH\Services\MimetypeExtractors\FinfoMimetypeExtractor;
+use IH\Services\MimetypeExtractor;
+use IH\Utils\DirectoryIterator;
+use IH\Utils\FilePath;
+use SplFileInfo;
 
 class Files
 {
@@ -31,18 +34,57 @@ class Files
     private const POST_TAG_PREFIX   = 'post:';
 
     public function __construct(
-        private FinfoMimetypeExtractor $finfo_mimetype_extractor,
+        private MimetypeExtractor $mimetype_extractor,
         private ThumbnailCreator $thumbnail_creator,
         private FileRepository $file_repository,
         private FileMetaRepository $file_meta_repository,
+        private DirectoryIterator $directory_iterator,
         private string $static_url,
         private string $files_dir
     ) {
     }
 
+    /**
+     * Список файлов для HTTP API — из таблицы files базы данных: обход
+     * директории на каждый запрос дороги, а метаданные уже хранятся в базе.
+     */
     public function getFileList(int $offset = 0, int $limit = 20): FileCollection
     {
         return $this->file_repository->findMany(['offset' => $offset, 'limit' => $limit]);
+    }
+
+    /**
+     * Имена файлов из директории хранилища — источник для консольных утилит.
+     *
+     * Состояние директории может расходиться с базой (например, после
+     * восстановления из бекапа), поэтому CLI-команды работают с файловой
+     * системой, а не с таблицей files. Служебные файлы (миниатюры и файлы,
+     * удалённые из директории) исключаются.
+     *
+     * @return string[] Имена файлов, отсортированные по имени
+     */
+    public function getDirectoryFileNames(): array
+    {
+        /** @var SplFileInfo[] $files */
+        $files = $this->directory_iterator->getSlice(0, PHP_INT_MAX);
+
+        /** @var string[] $names */
+        $names = [];
+
+        foreach ($files as $file) {
+            $name = $file->getBasename();
+
+            // Миниатюра или удалённый файл — не оригинальная загрузка
+            if (FilePath::isServiceFile($name)) {
+                continue;
+            }
+
+            $names[] = $name;
+        }
+
+        sort($names);
+
+        return $names;
     }
 
     /**
@@ -81,24 +123,16 @@ class Files
         return $this->file_repository->searchByTags($include, $exclude, $offset, $limit);
     }
 
-    public function rebuildThumbnailFile(File $file): void
+    public function rebuildThumbnailFile(string $filename): void
     {
-        $mimetype = $this->finfo_mimetype_extractor->extract($this->files_dir . DIRECTORY_SEPARATOR . $file->name);
+        $mimetype = $this->extractMimetype($this->files_dir . DIRECTORY_SEPARATOR . $filename);
 
-        if ($mimetype == Filetype::unsupported) {
-            throw new FileUnsupportedMimetype();
-        }
-
-        $this->thumbnail_creator->execute($mimetype, $file->name);
+        $this->thumbnail_creator->execute($mimetype, $filename);
     }
 
     public function uploadFile(ReceivedFile $file): File
     {
-        $mimetype = $this->finfo_mimetype_extractor->extract($file->getRealPath());
-
-        if ($mimetype == Filetype::unsupported) {
-            throw new FileUnsupportedMimetype();
-        }
+        $mimetype = $this->extractMimetype($file->getRealPath());
 
         // Дубликаты отбиваем до переноса файла: хеш считаем с временного
         // файла, при совпадении с базой ничего не сохраняем на диск
@@ -138,8 +172,8 @@ class Files
 
         return new File(
             $filename,
-            $this->static_url . '/' . $filename,
-            $this->static_url . '/' . $thumbname
+            FilePath::url($this->static_url, $filename),
+            FilePath::url($this->static_url, $thumbname)
         );
     }
 
@@ -207,22 +241,20 @@ class Files
      * Заполнить метаданные файла, если они ещё не записаны (для файлов,
      * загруженных до ввода метаданных).
      *
+     * @param string $filename Имя файла в директории хранилища
+     *
      * @return bool Метаданные были записаны?
      *
      * @throws FileUnsupportedMimetype
      */
-    public function backfillFileMeta(File $file): bool
+    public function backfillFileMeta(string $filename): bool
     {
-        if ($this->file_meta_repository->hasMeta($file->name)) {
+        if ($this->file_meta_repository->hasMeta($filename)) {
             return false;
         }
 
-        $filepath = $this->files_dir . $file->name;
-        $mimetype = $this->finfo_mimetype_extractor->extract($filepath);
-
-        if ($mimetype == Filetype::unsupported) {
-            throw new FileUnsupportedMimetype();
-        }
+        $filepath = $this->files_dir . $filename;
+        $mimetype = $this->extractMimetype($filepath);
 
         $size = filesize($filepath);
         $hash = hash_file('sha256', $filepath);
@@ -231,7 +263,7 @@ class Files
             throw new FileNotUploaded();
         }
 
-        $this->file_meta_repository->saveMeta($file->name, $size, $hash, [self::TYPE_TAG_PREFIX . $mimetype->value]);
+        $this->file_meta_repository->saveMeta($filename, $size, $hash, [self::TYPE_TAG_PREFIX . $mimetype->value]);
 
         return true;
     }
@@ -240,9 +272,28 @@ class Files
     {
         $this->file_meta_repository->deleteMeta($filename);
 
-        $filepath  = $this->files_dir . $filename;
+        $filepath = $this->files_dir . $filename;
 
-        $this->file_repository->deleteFile($filepath);
+        // Файл и его миниатюра (имя миниатюры знает FilePath)
+        foreach ([$filepath, $this->files_dir . FilePath::thumbnailName($filename)] as $path) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    /**
+     * Mimetype файла или исключение, если формат не поддерживается.
+     */
+    private function extractMimetype(string $filepath): Filetype
+    {
+        $mimetype = $this->mimetype_extractor->extract($filepath);
+
+        if ($mimetype == Filetype::unsupported) {
+            throw new FileUnsupportedMimetype();
+        }
+
+        return $mimetype;
     }
 
     /**

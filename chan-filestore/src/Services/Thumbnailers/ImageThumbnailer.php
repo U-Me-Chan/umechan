@@ -4,6 +4,7 @@ namespace IH\Services\Thumbnailers;
 
 use IH\Enums\Filetype;
 use IH\Services\Thumbnailer;
+use IH\Utils\FilePath;
 
 class ImageThumbnailer implements Thumbnailer
 {
@@ -36,7 +37,7 @@ class ImageThumbnailer implements Thumbnailer
 
     public function save(string $filename): string
     {
-        $thumbname = 'thumb' . '.' . $filename;
+        $thumbname = FilePath::thumbnailName($filename);
 
         $this->image->writeImage($this->upload_dir_path . $thumbname);
 

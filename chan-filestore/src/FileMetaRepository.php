@@ -24,10 +24,7 @@ class FileMetaRepository
 
     public function hasMeta(string $name): bool
     {
-        /** @var array<int, int|string> $file_id */
-        $file_id = $this->db->select('files', 'id', ['name' => $name]);
-
-        return !empty($file_id);
+        return $this->findFileIdByName($name) !== null;
     }
 
     /**
@@ -46,15 +43,14 @@ class FileMetaRepository
      */
     public function saveMeta(string $name, int $size, string $hash, array $tags): void
     {
-        /** @var array<int, int|string> $file_id */
-        $file_id = $this->db->select('files', 'id', ['name' => $name]);
+        $file_id = $this->findFileIdByName($name);
 
-        if (empty($file_id)) {
+        if ($file_id === null) {
             $this->db->insert('files', ['name' => $name, 'size' => $size, 'hash' => $hash]);
             $id = (int) $this->db->id();
         } else {
-            $this->db->update('files', ['size' => $size, 'hash' => $hash], ['id' => $file_id[0]]);
-            $id = (int) $file_id[0];
+            $this->db->update('files', ['size' => $size, 'hash' => $hash], ['id' => $file_id]);
+            $id = $file_id;
         }
 
         foreach ($tags as $tag) {
@@ -129,29 +125,16 @@ class FileMetaRepository
 
     public function addTagLink(string $name, string $tag): void
     {
-        /** @var array<int, int|string> $file_id */
-        $file_id = $this->db->select('files', 'id', ['name' => $name]);
-
-        if (empty($file_id)) {
-            throw new FileMetaNotFound();
-        }
-
-        $this->linkTag((int) $file_id[0], $tag);
+        $this->linkTag($this->requiredFileId($name), $tag);
     }
 
     public function removeTagLink(string $name, string $tag): void
     {
-        /** @var array<int, int|string> $file_id */
-        $file_id = $this->db->select('files', 'id', ['name' => $name]);
+        $file_id = $this->requiredFileId($name);
 
-        if (empty($file_id)) {
-            throw new FileMetaNotFound();
-        }
+        $tag_id = $this->findTagId($tag);
 
-        /** @var array<int, int|string> $tag_id */
-        $tag_id = $this->db->select('tags', 'id', ['name' => $tag]);
-
-        if (empty($tag_id)) {
+        if ($tag_id === null) {
             return;
         }
 
@@ -159,7 +142,7 @@ class FileMetaRepository
         $link = $this->db->select(
             'files_tags',
             'tag_id',
-            ['file_id' => (int) $file_id[0], 'tag_id' => (int) $tag_id[0]]
+            ['file_id' => $file_id, 'tag_id' => $tag_id]
         );
 
         if (empty($link)) {
@@ -168,25 +151,24 @@ class FileMetaRepository
 
         $this->db->delete(
             'files_tags',
-            ['file_id' => (int) $file_id[0], 'tag_id' => (int) $tag_id[0]]
+            ['file_id' => $file_id, 'tag_id' => $tag_id]
         );
 
-        $this->decrementOrDeleteTag((int) $tag_id[0]);
+        $this->decrementOrDeleteTag($tag_id);
     }
 
     public function deleteMeta(string $name): void
     {
-        /** @var array<int, int|string> $file_id */
-        $file_id = $this->db->select('files', 'id', ['name' => $name]);
+        $file_id = $this->findFileIdByName($name);
 
-        if (empty($file_id)) {
+        if ($file_id === null) {
             return;
         }
 
         /** @var list<array{tag_id: int|string}> $links */
-        $links = $this->db->select('files_tags', ['tag_id'], ['file_id' => (int) $file_id[0]]);
+        $links = $this->db->select('files_tags', ['tag_id'], ['file_id' => $file_id]);
 
-        $this->db->delete('files', ['id' => (int) $file_id[0]]);
+        $this->db->delete('files', ['id' => $file_id]);
 
         foreach ($links as $link) {
             $this->decrementOrDeleteTag((int) $link['tag_id']);
@@ -251,15 +233,14 @@ class FileMetaRepository
      */
     public function getTags(string $name): array
     {
-        /** @var array<int, int|string> $file_id */
-        $file_id = $this->db->select('files', 'id', ['name' => $name]);
+        $file_id = $this->findFileIdByName($name);
 
-        if (empty($file_id)) {
+        if ($file_id === null) {
             return [];
         }
 
         /** @var list<array{tag_id: int|string}> $links */
-        $links = $this->db->select('files_tags', ['tag_id'], ['file_id' => (int) $file_id[0]]);
+        $links = $this->db->select('files_tags', ['tag_id'], ['file_id' => $file_id]);
 
         if (empty($links)) {
             return [];
@@ -278,29 +259,72 @@ class FileMetaRepository
         return $names;
     }
 
-    private function linkTag(int $file_id, string $tag): void
+    /**
+     * id файла по имени; null, если файла нет.
+     */
+    private function findFileIdByName(string $name): int|null
+    {
+        /** @var array<int, int|string> $file_id */
+        $file_id = $this->db->select('files', 'id', ['name' => $name]);
+
+        if (empty($file_id)) {
+            return null;
+        }
+
+        return (int) $file_id[0];
+    }
+
+    /**
+     * То же, что findFileIdByName, но с гарантией существования файла.
+     *
+     * @throws FileMetaNotFound
+     */
+    private function requiredFileId(string $name): int
+    {
+        $file_id = $this->findFileIdByName($name);
+
+        if ($file_id === null) {
+            throw new FileMetaNotFound();
+        }
+
+        return $file_id;
+    }
+
+    /**
+     * id тега по имени; null, если тега в базе нет.
+     */
+    private function findTagId(string $tag): int|null
     {
         /** @var array<int, int|string> $tag_id */
         $tag_id = $this->db->select('tags', 'id', ['name' => $tag]);
 
         if (empty($tag_id)) {
+            return null;
+        }
+
+        return (int) $tag_id[0];
+    }
+
+    private function linkTag(int $file_id, string $tag): void
+    {
+        $tag_id = $this->findTagId($tag);
+
+        if ($tag_id === null) {
             // Тега ещё нет в базе — создаём в момент привязки к файлу
             $this->db->insert('tags', ['name' => $tag, 'file_count' => 0]);
-            $id = (int) $this->db->id();
-        } else {
-            $id = (int) $tag_id[0];
+            $tag_id = (int) $this->db->id();
         }
 
         /** @var array<int, int|string> $link */
         $link = $this->db->select(
             'files_tags',
             'tag_id',
-            ['file_id' => $file_id, 'tag_id' => $id]
+            ['file_id' => $file_id, 'tag_id' => $tag_id]
         );
 
         if (empty($link)) {
-            $this->db->insert('files_tags', ['file_id' => $file_id, 'tag_id' => $id]);
-            $this->db->update('tags', ['file_count[+]' => 1], ['id' => $id]);
+            $this->db->insert('files_tags', ['file_id' => $file_id, 'tag_id' => $tag_id]);
+            $this->db->update('tags', ['file_count[+]' => 1], ['id' => $tag_id]);
         }
     }
 

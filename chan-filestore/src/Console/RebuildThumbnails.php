@@ -2,13 +2,11 @@
 
 namespace IH\Console;
 
-use IH\File;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use IH\Services\Files;
-use IH\FileCollection;
 use Symfony\Component\Console\Input\InputArgument;
 
 final class RebuildThumbnails extends Command
@@ -33,23 +31,24 @@ final class RebuildThumbnails extends Command
 
         $io->info('Пройдусь по всем файлам и регенирирую для них миниатюры');
 
-        /** @var FileCollection  */
-        $files_collection = $this->files_service->getFileList(0, 1);
+        // Источник — директория файлов, а не база: её состояние может
+        // расходиться с БД (например, после восстановления из бекапа)
+        /** @var string[] $names */
+        $names = $this->files_service->getDirectoryFileNames();
 
-        $count = $files_collection->count;
+        $count = sizeof($names);
 
-        $from_offset = $input->getArgument('latest_number') ? $count - $input->getArgument('latest_number') : 0;
+        // Смещение в списке для повторных запусков: обрабатываем последние N файлов
+        $latest_number = (int) $input->getArgument('latest_number');
+        $from_offset   = $latest_number > 0 ? max(0, $count - $latest_number) : 0;
 
-        for ($i = $from_offset; $i < $count; $i++) {
-            $files_collection = $this->files_service->getFileList($i, 1);
+        for ($i = $from_offset; $i < $count; ++$i) {
+            $name = $names[$i];
 
-            /** @var File */
-            $file = current($files_collection->files);
-
-            $io->info('Получен файл: ' . $file->name);
+            $io->info('Получен файл: ' . $name);
 
             try {
-                $this->files_service->rebuildThumbnailFile($file);
+                $this->files_service->rebuildThumbnailFile($name);
 
                 $io->info('Миниатюра успешно регенерирована');
             } catch (\Throwable $e) {
@@ -58,7 +57,7 @@ final class RebuildThumbnails extends Command
                 return Command::FAILURE;
             }
 
-            $io->info('Осталось ' . $count - ($i + 1));
+            $io->info('Осталось ' . ($count - ($i + 1)));
         }
 
         $io->success('Все миниатюры успешно регенерированы');

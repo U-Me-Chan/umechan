@@ -56,3 +56,6 @@ chan-backup-database:
 	bash ./scripts/backup_database.sh
 radio-backup-music:
 	bash ./scripts/backup_music.sh
+
+filestore-check-method-order:
+	cd chan-filestore && php tools/check-method-order.php

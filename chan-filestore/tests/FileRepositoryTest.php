@@ -4,8 +4,8 @@ use IH\File;
 use IH\FileCollection;
 use IH\FileMetaRepository;
 use IH\FileRepository;
-use IH\Utils\DirectoryIterator;
 use Medoo\Medoo;
+use Medoo\Raw;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -14,7 +14,6 @@ class FileRepositoryTest extends TestCase
     private const STATIC_URL = 'https://domain.tld/files';
 
     private MockObject|Medoo $db;
-    private MockObject|DirectoryIterator $directory_iterator;
     private MockObject|FileMetaRepository $file_meta_repository;
     private FileRepository $file_repository;
 
@@ -23,18 +22,11 @@ class FileRepositoryTest extends TestCase
         /** @var MockObject|Medoo */
         $this->db = $this->createMock(Medoo::class);
 
-        // Medoo::query(...)->fetchAll($this->db->pdo::FETCH_ASSOC) — на моке $pdo пуст, задаём заглушку
-        $this->db->pdo = $this->createMock(\PDO::class);
-
-        /** @var MockObject|DirectoryIterator */
-        $this->directory_iterator = $this->createMock(DirectoryIterator::class);
-
         /** @var MockObject|FileMetaRepository */
         $this->file_meta_repository = $this->createMock(FileMetaRepository::class);
 
         $this->file_repository = new FileRepository(
             $this->db,
-            $this->directory_iterator,
             self::STATIC_URL,
             $this->file_meta_repository
         );
@@ -42,49 +34,41 @@ class FileRepositoryTest extends TestCase
 
     public function testFindMany(): void
     {
-        $this->directory_iterator->method('count')->willReturn(3);
-        $this->directory_iterator->method('getSlice')->willReturnCallback(function (int $offset, int $limit) {
-            $this->assertEquals(0, $offset);
-            $this->assertEquals(20, $limit);
+        $this->db->method('count')->willReturn(3);
 
-            $file_jpeg = $this->createMock(\SplFileInfo::class);
-            $file_jpeg->method('getBasename')->willReturn('1q2w3e4r.jpeg');
+        /** @var list<array{table: string, columns: string, options: array<string, mixed>}> $selects */
+        $selects = [];
 
-            $file_webm = $this->createMock(\SplFileInfo::class);
-            $file_webm->method('getBasename')->willReturn('1q2w3e4r.webm');
+        $this->db->method('select')->willReturnCallback(
+            function (string $table, string $columns, array $options = []) use (&$selects) {
+                $selects[] = ['table' => $table, 'columns' => $columns, 'options' => $options];
 
-            $file_mp4 = $this->createMock(\SplFileInfo::class);
-            $file_mp4->method('getBasename')->willReturn('1q2w3e4r.mp4');
+                // Medoo при запросе одной колонки возвращает плоский массив значений
+                return [
+                    '1q2w3e4r.jpeg',
+                    '1q2w3e4r.webm',
+                    '1q2w3e4r.mp4',
+                ];
+            }
+        );
 
-            return [$file_jpeg, $file_webm, $file_mp4];
-        });
+        // post_ids берутся из тегов post:<id> — поиск постов по БД здесь не нужен
+        $this->db->expects($this->exactly(0))->method('quote');
 
-        $this->db->method('quote')->willReturnCallback(static fn(string $value): string => "'" . $value . "'");
-
-        /** @var MockObject|\PDOStatement */
-        $statement = $this->createMock(\PDOStatement::class);
-        $statement->method('fetchAll')->willReturn([
-            ['file_name' => '1q2w3e4r.jpeg', 'post_ids' => '1'],
-            ['file_name' => '1q2w3e4r.webm', 'post_ids' => '2'],
-            ['file_name' => '1q2w3e4r.mp4', 'post_ids' => null],
-        ]);
-
-        $this->db->method('query')->willReturn($statement);
-
-        $this->file_meta_repository->expects($this->once())
-            ->method('findMetaForNames')
+        $this->file_meta_repository->method('findMetaForNames')
             ->with(['1q2w3e4r.jpeg', '1q2w3e4r.webm', '1q2w3e4r.mp4'])
             ->willReturn([
                 '1q2w3e4r.jpeg' => [
                     'size' => 1024,
                     'hash' => str_repeat('a', 64),
-                    'tags' => ['type:image']
+                    'tags' => ['type:image', 'post:1']
                 ],
                 '1q2w3e4r.webm' => [
                     'size' => 2048,
                     'hash' => str_repeat('b', 64),
-                    'tags' => ['type:video', 'user:катя']
+                    'tags' => ['type:video', 'user:катя', 'post:2']
                 ],
+                // Для 1q2w3e4r.mp4 тега post: нет — post_ids пуст
             ]);
 
         $collection = $this->file_repository->findMany(['limit' => 20, 'offset' => 0]);
@@ -103,7 +87,7 @@ class FileRepositoryTest extends TestCase
                 $this->assertEquals([1], $file->post_ids);
                 $this->assertEquals(1024, $file->size);
                 $this->assertEquals(str_repeat('a', 64), $file->hash);
-                $this->assertEquals(['type:image'], $file->tags);
+                $this->assertEquals(['type:image', 'post:1'], $file->tags);
             } else if ($k == 1) {
                 $this->assertInstanceOf(File::class, $file);
                 $this->assertEquals('1q2w3e4r.webm', $file->name);
@@ -112,7 +96,7 @@ class FileRepositoryTest extends TestCase
                 $this->assertEquals([2], $file->post_ids);
                 $this->assertEquals(2048, $file->size);
                 $this->assertEquals(str_repeat('b', 64), $file->hash);
-                $this->assertEquals(['type:video', 'user:катя'], $file->tags);
+                $this->assertEquals(['type:video', 'user:катя', 'post:2'], $file->tags);
             } else if ($k == 2) {
                 $this->assertInstanceOf(File::class, $file);
                 $this->assertEquals('1q2w3e4r.mp4', $file->name);
@@ -124,6 +108,28 @@ class FileRepositoryTest extends TestCase
                 $this->assertEquals([], $file->tags);
             }
         }
+
+        // Список берётся из таблицы files базы, а не обходом директории:
+        // счётчик — Medoo::count, пагинация — select с ORDER/LIMIT
+        $this->assertSame('files', $selects[0]['table']);
+        $this->assertSame('name', $selects[0]['columns']);
+        $this->assertSame(['name' => 'ASC'], $selects[0]['options']['ORDER']);
+        $this->assertSame([0, 20], $selects[0]['options']['LIMIT']);
+    }
+
+    public function testFindManyWithoutFiles(): void
+    {
+        $this->db->method('count')->willReturn(0);
+
+        $this->db->expects($this->exactly(0))->method('select');
+        $this->db->expects($this->exactly(0))->method('query');
+
+        $this->file_meta_repository->expects($this->exactly(0))->method('findMetaForNames');
+
+        $collection = $this->file_repository->findMany(['limit' => 20, 'offset' => 0]);
+
+        $this->assertEquals(0, $collection->count);
+        $this->assertEquals([], $collection->files);
     }
 
     public function testFindManyWithLimitExceeding(): void
@@ -135,21 +141,23 @@ class FileRepositoryTest extends TestCase
 
     public function testFindPostsForFile(): void
     {
-        $this->db->method('quote')->willReturn("'1q2w.jpeg'");
+        /** @var list<array{table: string, join: array<string, mixed>, columns: list<string>, where: array<string, mixed>}> $selects */
+        $selects = [];
 
-        /** @var MockObject|\PDOStatement */
-        $stmt = $this->createMock(\PDOStatement::class);
-        $stmt->method('fetchAll')->willReturn([
-            ['id' => 1234567890123456, 'tag' => 'gdn', 'is_public' => 'yes'],
-            ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
-        ]);
+        $this->db->method('select')->willReturnCallback(
+            function (string $table, $join, $columns = null, $where = null) use (&$selects) {
+                $selects[] = ['table' => $table, 'join' => $join, 'columns' => $columns, 'where' => $where];
 
-        $this->db->method('query')->willReturnCallback(function (string $query) use ($stmt) {
-            // Проверяем, что имя файла попало в запрос (регрессия на sprintf с '%' в формате)
-            $this->assertStringContainsString("CONCAT('%', '1q2w.jpeg', '%')", $query);
+                return [
+                    ['id' => 1234567890123456, 'tag' => 'gdn', 'is_public' => 'yes'],
+                    ['id' => 9876543210987654, 'tag' => 'te', 'is_public' => 'no'],
+                ];
+            }
+        );
 
-            return $stmt;
-        });
+        // Поиск связи файл-пост по базе — через обёртки Medoo, без сырого SQL
+        $this->db->expects($this->exactly(0))->method('query');
+        $this->db->expects($this->exactly(0))->method('quote');
 
         $posts = $this->file_repository->findPostsForFile('1q2w.jpeg');
 
@@ -160,49 +168,45 @@ class FileRepositoryTest extends TestCase
             ],
             $posts
         );
+
+        // Имя файла — значение условия [~] (LIKE), которое Medoo bind'ит
+        // параметром, а не интерполирует в SQL: спецсимволы его не «ломают»
+        $this->assertSame('posts', $selects[0]['table']);
+        $this->assertSame(['[><]boards' => ['posts.board_id' => 'id']], $selects[0]['join']);
+        $this->assertSame(['posts.id', 'boards.tag', 'boards.is_public'], $selects[0]['columns']);
+        $this->assertSame('%1q2w.jpeg%', $selects[0]['where']['posts.message[~]']);
     }
 
     public function testSearchByTags(): void
     {
-        /** @var MockObject|\PDOStatement */
-        $count_stmt = $this->createMock(\PDOStatement::class);
-        $count_stmt->method('fetch')->willReturn(['cnt' => 2]);
+        /** @var list<array{table: string, where: array<string, mixed>}> $counts */
+        $counts = [];
 
-        /** @var MockObject|\PDOStatement */
-        $names_stmt = $this->createMock(\PDOStatement::class);
-        $names_stmt->method('fetchAll')->willReturn([
-            ['name' => '1q2w3e4r.jpeg'],
-            ['name' => '1q2w3e4r.webm'],
-        ]);
+        $this->db->method('count')->willReturnCallback(
+            function (string $table, $join = null) use (&$counts) {
+                $counts[] = ['table' => $table, 'where' => $join];
 
-        /** @var MockObject|\PDOStatement */
-        $posts_stmt = $this->createMock(\PDOStatement::class);
-        $posts_stmt->method('fetchAll')->willReturn([
-            ['file_name' => '1q2w3e4r.jpeg', 'post_ids' => '1'],
-            ['file_name' => '1q2w3e4r.webm', 'post_ids' => null],
-        ]);
-
-        /** @var list<MockObject|\PDOStatement> $statements */
-        $statements = [$count_stmt, $names_stmt, $posts_stmt];
-
-        /** @var list<array{query: string, map: array<string, string|int>}> $calls */
-        $calls = [];
-
-        $this->db->method('query')->willReturnCallback(
-            function (string $query, array $map = []) use (&$statements, &$calls) {
-                $calls[] = ['query' => $query, 'map' => $map];
-
-                return array_shift($statements);
+                return 2;
             }
         );
 
-        $this->db->method('quote')->willReturnCallback(static fn(string $value): string => "'" . $value . "'");
+        /** @var list<array{table: string, columns: string, options: array<string, mixed>}> $selects */
+        $selects = [];
+
+        $this->db->method('select')->willReturnCallback(
+            function (string $table, string $columns, array $options = []) use (&$selects) {
+                $selects[] = ['table' => $table, 'columns' => $columns, 'options' => $options];
+
+                // Medoo при запросе одной колонки возвращает плоский массив значений
+                return ['1q2w3e4r.jpeg', '1q2w3e4r.webm'];
+            }
+        );
 
         $this->file_meta_repository->method('findMetaForNames')->willReturn([
             '1q2w3e4r.jpeg' => [
                 'size' => 1024,
                 'hash' => str_repeat('a', 64),
-                'tags' => ['type:image', 'user:катя']
+                'tags' => ['type:image', 'user:катя', 'post:1']
             ],
             '1q2w3e4r.webm' => [
                 'size' => 2048,
@@ -220,8 +224,9 @@ class FileRepositoryTest extends TestCase
         foreach ($collection->files as $k => $file) {
             if ($k == 0) {
                 $this->assertEquals('1q2w3e4r.jpeg', $file->name);
+                // post_ids — из тега post:1
                 $this->assertEquals([1], $file->post_ids);
-                $this->assertEquals(['type:image', 'user:катя'], $file->tags);
+                $this->assertEquals(['type:image', 'user:катя', 'post:1'], $file->tags);
             } else if ($k == 1) {
                 $this->assertEquals('1q2w3e4r.webm', $file->name);
                 $this->assertEquals([], $file->post_ids);
@@ -229,29 +234,34 @@ class FileRepositoryTest extends TestCase
             }
         }
 
-        // WHERE собран из двух условий: пересечение включаемых и исключение
-        $this->assertStringContainsString('files.id IN (SELECT files_tags.file_id', $calls[0]['query']);
-        // AND: файл должен иметь каждый include-тег — считаем совпавшие теги
-        $this->assertStringContainsString('HAVING COUNT(DISTINCT tags.name) = :include_count', $calls[0]['query']);
-        $this->assertSame(2, $calls[0]['map'][':include_count']);
-        $this->assertStringContainsString('files.id NOT IN (SELECT files_tags.file_id', $calls[0]['query']);
+        // Условие include: файл имеет все теги из списка — тело подзапроса
+        // с HAVING COUNT(DISTINCT ...); обёртку IN (files.id) добавляет Medoo
+        /** @var Raw $include_raw */
+        $include_raw = $counts[0]['where']['files.id'][0];
+        $this->assertStringContainsString('files_tags', $include_raw->value);
+        $this->assertStringContainsString('HAVING COUNT(DISTINCT tags.name) = :include_count', $include_raw->value);
 
-        // Теги уходят bind-параметрами, не интерполяцией в SQL
-        $this->assertContains('user:катя', array_values($calls[0]['map']));
-        $this->assertContains('type:image', array_values($calls[0]['map']));
-        $this->assertContains('rating:nsfw', array_values($calls[0]['map']));
+        // Теги и счётчик include-пересечения уходят bind-параметрами Raw,
+        // а не интерполяцией в SQL
+        $this->assertSame('user:катя', $include_raw->map[':include_0']);
+        $this->assertSame('type:image', $include_raw->map[':include_1']);
+        $this->assertSame(2, $include_raw->map[':include_count']);
 
-        // Пагинация — во втором запросе (имена файлов)
-        $this->assertStringContainsString('LIMIT 2 OFFSET 0', $calls[1]['query']);
+        // Условие exclude: [!] — файл не имеет ни одного тега из списка
+        /** @var Raw $exclude_raw */
+        $exclude_raw = $counts[0]['where']['files.id[!]'][0];
+        $this->assertStringContainsString('files_tags', $exclude_raw->value);
+        $this->assertSame('rating:nsfw', $exclude_raw->map[':exclude_0']);
+
+        // Тот же where, что у count, плюс пагинация — в выборке имён
+        $this->assertSame($counts[0]['where'] + ['ORDER' => ['name' => 'ASC'], 'LIMIT' => [0, 2]], $selects[0]['options']);
     }
 
     public function testSearchByTagsWithoutMatches(): void
     {
-        /** @var MockObject|\PDOStatement */
-        $count_stmt = $this->createMock(\PDOStatement::class);
-        $count_stmt->method('fetch')->willReturn(['cnt' => 0]);
+        $this->db->method('count')->willReturn(0);
 
-        $this->db->method('query')->willReturn($count_stmt);
+        $this->db->expects($this->exactly(0))->method('select');
 
         $this->file_meta_repository->expects($this->exactly(0))->method('findMetaForNames');
 

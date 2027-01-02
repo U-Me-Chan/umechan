@@ -5,6 +5,7 @@ namespace IH\Controllers;
 use Rweb\IController;
 use Symfony\Component\HttpFoundation\Request;
 use IH\Http\Response;
+use IH\Http\RequestGuard;
 use IH\DTO\Error as DTOError;
 use IH\DTO\FileTags as DTOFileTags;
 use IH\Exceptions\FileMetaNotFound;
@@ -21,11 +22,7 @@ class RemoveFileTag implements IController
 
     public function __invoke(Request $req, array $vars = []): Response
     {
-        if (!$req->headers->get('key')) {
-            return new Response(new DTOError('unauthorized'), Response::HTTP_UNAUTHORIZED);
-        }
-
-        if ($req->headers->get('key') !== $this->maintenance_key) {
+        if (RequestGuard::maintenanceKey($req, $this->maintenance_key) === null) {
             return new Response(new DTOError('unauthorized'), Response::HTTP_UNAUTHORIZED);
         }
 

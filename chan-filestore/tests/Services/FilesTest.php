@@ -15,6 +15,8 @@ use IH\FileRepository;
 use IH\Services\Files;
 use IH\Services\MimetypeExtractors\FinfoMimetypeExtractor;
 use IH\Services\ThumbnailCreator;
+use IH\Utils\DirectoryIterator;
+use IH\Utils\FilePath;
 
 class FilesTest extends TestCase
 {
@@ -24,6 +26,7 @@ class FilesTest extends TestCase
     private MockObject|ThumbnailCreator $thumbnail_creator;
     private MockObject|FileRepository $file_repository;
     private MockObject|FileMetaRepository $file_meta_repository;
+    private MockObject|DirectoryIterator $directory_iterator;
 
     private Files $files_service;
 
@@ -41,11 +44,15 @@ class FilesTest extends TestCase
         /** @var MockObject|FileMetaRepository */
         $this->file_meta_repository = $this->createMock(FileMetaRepository::class);
 
+        /** @var MockObject|DirectoryIterator */
+        $this->directory_iterator = $this->createMock(DirectoryIterator::class);
+
         $this->files_service = new Files(
             $this->finfo_mimetype_extractor,
             $this->thumbnail_creator,
             $this->file_repository,
             $this->file_meta_repository,
+            $this->directory_iterator,
             self::STATIC_URL,
             '/tmp/'
         );
@@ -56,6 +63,32 @@ class FilesTest extends TestCase
         $this->file_repository->method('findMany')->willReturn(new FileCollection([], 0));
 
         $this->assertInstanceOf(FileCollection::class, $this->files_service->getFileList());
+    }
+
+    public function testGetDirectoryFileNames(): void
+    {
+        /** @var MockObject|\SplFileInfo */
+        $file_jpeg = $this->createMock(\SplFileInfo::class);
+        $file_jpeg->method('getBasename')->willReturn('1q2w3e4r.jpeg');
+
+        /** @var MockObject|\SplFileInfo */
+        $file_webm = $this->createMock(\SplFileInfo::class);
+        $file_webm->method('getBasename')->willReturn('a1q2w3e4r.webm');
+
+        /** @var MockObject|\SplFileInfo */
+        $thumb = $this->createMock(\SplFileInfo::class);
+        $thumb->method('getBasename')->willReturn('thumb.1q2w3e4r.jpeg');
+
+        /** @var MockObject|\SplFileInfo */
+        $deleted = $this->createMock(\SplFileInfo::class);
+        $deleted->method('getBasename')->willReturn('deleted.x.jpeg');
+
+        $this->directory_iterator->method('getSlice')
+            ->with(0, PHP_INT_MAX)
+            ->willReturn([$file_jpeg, $thumb, $deleted, $file_webm]);
+
+        // Служебные файлы (миниатюры и удалённые) исключены, имена отсортированы
+        $this->assertSame(['1q2w3e4r.jpeg', 'a1q2w3e4r.webm'], $this->files_service->getDirectoryFileNames());
     }
 
     public function testUploadUnsupportedFile(): void
@@ -281,13 +314,7 @@ class FilesTest extends TestCase
         $this->file_meta_repository->method('hasMeta')->willReturn(true);
         $this->file_meta_repository->expects($this->exactly(0))->method('saveMeta');
 
-        $file = new File(
-            '1q2w3e4r.jpeg',
-            self::STATIC_URL . '/1q2w3e4r.jpeg',
-            self::STATIC_URL . '/thumb.1q2w3e4r.jpeg'
-        );
-
-        $this->assertFalse($this->files_service->backfillFileMeta($file));
+        $this->assertFalse($this->files_service->backfillFileMeta('1q2w3e4r.jpeg'));
     }
 
     public function testBackfillWritesMeta(): void
@@ -309,13 +336,7 @@ class FilesTest extends TestCase
                     ['type:video']
                 );
 
-            $file = new File(
-                '1q2w3e4r.jpeg',
-                self::STATIC_URL . '/1q2w3e4r.jpeg',
-                self::STATIC_URL . '/thumb.1q2w3e4r.jpeg'
-            );
-
-            $this->assertTrue($this->files_service->backfillFileMeta($file));
+            $this->assertTrue($this->files_service->backfillFileMeta('1q2w3e4r.jpeg'));
         } finally {
             unlink($filepath);
         }
@@ -332,15 +353,9 @@ class FilesTest extends TestCase
 
             $this->file_meta_repository->expects($this->exactly(0))->method('saveMeta');
 
-            $file = new File(
-                '1q2w3e4r.jpeg',
-                self::STATIC_URL . '/1q2w3e4r.jpeg',
-                self::STATIC_URL . '/thumb.1q2w3e4r.jpeg'
-            );
-
             $this->expectException(FileUnsupportedMimetype::class);
 
-            $this->files_service->backfillFileMeta($file);
+            $this->files_service->backfillFileMeta('1q2w3e4r.jpeg');
         } finally {
             unlink($filepath);
         }
@@ -352,11 +367,29 @@ class FilesTest extends TestCase
             ->method('deleteMeta')
             ->with('1q2w3e4r.jpeg');
 
-        $this->file_repository->expects($this->once())
-            ->method('deleteFile')
-            ->with('/tmp/1q2w3e4r.jpeg');
-
+        // Файл и миниатюра удаляются с диска самим сервисом;
+        // файла на диске нет — проверка, что несуществующие пути не мешают удалению метаданных
         $this->files_service->deleteFile('1q2w3e4r.jpeg');
+    }
+
+    public function testDeleteFileRemovesFileAndThumbnailFromDisk(): void
+    {
+        $filename = 'delete-me-' . uniqid() . '.webm';
+
+        // Файл и миниатюра видео (thumb.*.jpeg) созданы на диске
+        $filepath  = '/tmp/' . $filename;
+        $thumbpath = FilePath::thumbnailName($filename);
+        $full_thumbpath = '/tmp/' . $thumbpath;
+
+        file_put_contents($filepath, 'x');
+        file_put_contents($full_thumbpath, 'y');
+
+        $this->file_meta_repository->method('deleteMeta');
+
+        $this->files_service->deleteFile($filename);
+
+        $this->assertFileDoesNotExist($filepath);
+        $this->assertFileDoesNotExist($full_thumbpath);
     }
 
     public function testGetTagList(): void

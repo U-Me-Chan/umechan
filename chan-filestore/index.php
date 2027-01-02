@@ -45,17 +45,21 @@ $thumbnail_creator->register(new ImageThumbnailer($files_path));
 $thumbnail_creator->register(new VideoThumbnailer($files_path));
 
 $finfo_mimetype_extractor = new FinfoMimetypeExtractor();
-$directory_iterator       = new DirectoryIterator($files_path . '[!{thumb,deleted}]*');
-
 $file_meta_repository = new FileMetaRepository($db);
 
-$file_repo = new FileRepository($db, $directory_iterator, $_ENV['STATIC_URL'], $file_meta_repository);
+$file_repo = new FileRepository($db, $_ENV['STATIC_URL'], $file_meta_repository);
+
+// Директория обходится только консольными утилитами: её состояние может
+// расходиться с базой (например, после восстановления из бекапа). Служебные
+// файлы (миниатюры thumb.*, удалённые deleted.*) исключает Files::getDirectoryFileNames
+$directory_iterator = new DirectoryIterator($files_path . '*');
 
 $files_service = new Files(
     $finfo_mimetype_extractor,
     $thumbnail_creator,
     $file_repo,
     $file_meta_repository,
+    $directory_iterator,
     $_ENV['STATIC_URL'],
     $files_path
 );

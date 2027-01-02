@@ -4,6 +4,7 @@ namespace IH\Services\Thumbnailers;
 
 use IH\Enums\Filetype;
 use IH\Services\Thumbnailer;
+use IH\Utils\FilePath;
 
 class VideoThumbnailer implements Thumbnailer
 {
@@ -63,7 +64,7 @@ class VideoThumbnailer implements Thumbnailer
 
     public function save(string $filename): string
     {
-        $thumbname = 'thumb' . '.' . $filename . '.' . self::THUMBNAIL_FILE_FORMAT;
+        $thumbname = FilePath::thumbnailName($filename);
 
         rename(
             $this->temp_thumb_filepath,
