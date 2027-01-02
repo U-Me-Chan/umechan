@@ -1,5 +1,7 @@
 FROM library/php:8.4.12-fpm-alpine AS base
-RUN apk add --no-cache --virtual zip libzip-dev autoconf g++ make linux-headers imagemagick-dev ffmpegthumbnailer && \
+# ffmpeg нужен ради ffprobe: размеры видео для тега ориентации читаются
+# им (ffmpegthumbnailer тянет только библиотеки, без бинарников)
+RUN apk add --no-cache --virtual zip libzip-dev autoconf g++ make linux-headers imagemagick-dev ffmpegthumbnailer ffmpeg && \
   docker-php-ext-install -j$(nproc) pdo_mysql zip && \
   pecl install imagick && \
   docker-php-source delete && \

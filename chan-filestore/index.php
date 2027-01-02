@@ -22,6 +22,7 @@ use IH\Services\MimetypeExtractors\FinfoMimetypeExtractor;
 use IH\Services\ThumbnailCreator;
 use IH\Services\Thumbnailers\ImageThumbnailer;
 use IH\Services\Thumbnailers\VideoThumbnailer;
+use IH\Services\VideoProbes\FFprobeVideoProbe;
 use IH\Utils\DirectoryIterator;
 
 require "vendor/autoload.php";
@@ -45,6 +46,9 @@ $thumbnail_creator->register(new ImageThumbnailer($files_path));
 $thumbnail_creator->register(new VideoThumbnailer($files_path));
 
 $finfo_mimetype_extractor = new FinfoMimetypeExtractor();
+// ffprobe добавлен в образ контейнера (images/chan-filestore/Dockerfile):
+// размеры видео для тега ориентации
+$video_probe = new FFprobeVideoProbe();
 $file_meta_repository = new FileMetaRepository($db);
 
 $file_repo = new FileRepository($db, $_ENV['STATIC_URL'], $file_meta_repository);
@@ -56,6 +60,7 @@ $directory_iterator = new DirectoryIterator($files_path . '*');
 
 $files_service = new Files(
     $finfo_mimetype_extractor,
+    $video_probe,
     $thumbnail_creator,
     $file_repo,
     $file_meta_repository,

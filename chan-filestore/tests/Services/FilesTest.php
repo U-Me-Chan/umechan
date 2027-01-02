@@ -15,6 +15,7 @@ use IH\FileRepository;
 use IH\Services\Files;
 use IH\Services\MimetypeExtractors\FinfoMimetypeExtractor;
 use IH\Services\ThumbnailCreator;
+use IH\Services\VideoProbe;
 use IH\Utils\DirectoryIterator;
 use IH\Utils\FilePath;
 
@@ -23,6 +24,7 @@ class FilesTest extends TestCase
     private const STATIC_URL = 'https://domain.tld/files';
 
     private MockObject|FinfoMimetypeExtractor $finfo_mimetype_extractor;
+    private MockObject|VideoProbe $video_probe;
     private MockObject|ThumbnailCreator $thumbnail_creator;
     private MockObject|FileRepository $file_repository;
     private MockObject|FileMetaRepository $file_meta_repository;
@@ -34,6 +36,9 @@ class FilesTest extends TestCase
     {
         /** @var MockObject|FinfoMimetypeExtractor */
         $this->finfo_mimetype_extractor = $this->createMock(FinfoMimetypeExtractor::class);
+
+        /** @var MockObject|VideoProbe */
+        $this->video_probe = $this->createMock(VideoProbe::class);
 
         /** @var MockObject|ThumbnailCreator */
         $this->thumbnail_creator = $this->createMock(ThumbnailCreator::class);
@@ -49,6 +54,7 @@ class FilesTest extends TestCase
 
         $this->files_service = new Files(
             $this->finfo_mimetype_extractor,
+            $this->video_probe,
             $this->thumbnail_creator,
             $this->file_repository,
             $this->file_meta_repository,
@@ -480,5 +486,184 @@ class FilesTest extends TestCase
 
         // 261 символ — больше лимита колонки tags.name (260)
         $this->files_service->searchFiles(str_repeat('я', 261));
+    }
+
+    public function testOrientationTagHorizontalImage(): void
+    {
+        $filepath = '/tmp/orient-horizontal.png';
+        file_put_contents($filepath, $this->minimalPng(320, 240));
+
+        try {
+            // Шире высоты — горизонтальная
+            $this->assertSame('orientation:horizontal', $this->files_service->orientationTag('orient-horizontal.png'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testOrientationTagVerticalImage(): void
+    {
+        $filepath = '/tmp/orient-vertical.png';
+        file_put_contents($filepath, $this->minimalPng(240, 320));
+
+        try {
+            // Выше ширины — вертикальная
+            $this->assertSame('orientation:vertical', $this->files_service->orientationTag('orient-vertical.png'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testOrientationTagSquareImageIsUniversal(): void
+    {
+        $filepath = '/tmp/orient-square.png';
+        file_put_contents($filepath, $this->minimalPng(100, 100));
+
+        try {
+            // Квадратный — универсальная
+            $this->assertSame('orientation:universal', $this->files_service->orientationTag('orient-square.png'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testOrientationTagGifIsDetected(): void
+    {
+        // GIF в типологии проекта — Filetype::video (артефакты миниатюр),
+        // но ориентация читается из заголовка независимо от типа
+        $filepath = '/tmp/orient.gif';
+        file_put_contents($filepath, "GIF89a" . pack('v', 64) . pack('v', 32) . "\x00\x00\x00");
+
+        try {
+            $this->assertSame('orientation:horizontal', $this->files_service->orientationTag('orient.gif'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testOrientationTagVideoIsUniversal(): void
+    {
+        // Видеоформаты (webm, mp4, mov): размеры не читаются из заголовка —
+        // зондируются ffprobe (мок). Нет видеопотока / файл не читается —
+        // ориентация неизвестна, «универсальная»
+        $filepath = '/tmp/orient.webm';
+        file_put_contents($filepath, 'not an image at all');
+
+        try {
+            $this->video_probe->method('probe')->with($filepath)->willReturn(false);
+
+            $this->assertSame('orientation:universal', $this->files_service->orientationTag('orient.webm'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testOrientationTagHorizontalVideo(): void
+    {
+        $filepath = '/tmp/orient-h.webm';
+        file_put_contents($filepath, 'not an image at all');
+
+        try {
+            // Шире высоты — горизонтальная
+            $this->video_probe->method('probe')->with($filepath)->willReturn([710, 400]);
+
+            $this->assertSame('orientation:horizontal', $this->files_service->orientationTag('orient-h.webm'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testOrientationTagVerticalVideo(): void
+    {
+        $filepath = '/tmp/orient-v.mp4';
+        file_put_contents($filepath, 'not an image at all');
+
+        try {
+            // Выше ширины — вертикальная
+            $this->video_probe->method('probe')->with($filepath)->willReturn([400, 710]);
+
+            $this->assertSame('orientation:vertical', $this->files_service->orientationTag('orient-v.mp4'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testOrientationTagSquareVideoIsUniversal(): void
+    {
+        $filepath = '/tmp/orient-s.mov';
+        file_put_contents($filepath, 'not an image at all');
+
+        try {
+            $this->video_probe->method('probe')->with($filepath)->willReturn([320, 320]);
+
+            $this->assertSame('orientation:universal', $this->files_service->orientationTag('orient-s.mov'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testOrientationTagImageDoesNotProbe(): void
+    {
+        // Изображение читается через getimagesize — процесс ffprobe
+        // не запускается
+        $filepath = '/tmp/orient-noprobe.png';
+        file_put_contents($filepath, $this->minimalPng(320, 240));
+
+        try {
+            $this->video_probe->expects($this->never())->method('probe');
+
+            $this->assertSame('orientation:horizontal', $this->files_service->orientationTag('orient-noprobe.png'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testTypeTag(): void
+    {
+        $filepath = '/tmp/type.png';
+        file_put_contents($filepath, $this->minimalPng(320, 240));
+
+        try {
+            // Тип определяется по сигнатуре заголовка (finfo мок) —
+            // для backfill существующих в базе файлов, у которых
+            // метаданные уже записаны и пересчёт не требуется
+            $this->finfo_mimetype_extractor->method('extract')->with($filepath)->willReturn(Filetype::image);
+
+            $this->assertSame('type:image', $this->files_service->typeTag('type.png'));
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    public function testTypeTagUnsupported(): void
+    {
+        $filepath = '/tmp/type.bin';
+        file_put_contents($filepath, 'test content');
+
+        try {
+            $this->finfo_mimetype_extractor->method('extract')->with($filepath)->willReturn(Filetype::unsupported);
+
+            $this->expectException(FileUnsupportedMimetype::class);
+
+            $this->files_service->typeTag('type.bin');
+        } finally {
+            unlink($filepath);
+        }
+    }
+
+    /**
+     * Минимальный PNG: сигнатура + IHDR с заданными размерами + IEND.
+     * getimagesize читает размеры из заголовка и пиксели не декодирует.
+     */
+    private function minimalPng(int $width, int $height): string
+    {
+        $ihdr = pack('N', $width) . pack('N', $height) . chr(8) . chr(0) . chr(0) . chr(0) . chr(0);
+
+        return "\x89PNG\r\n\x1a\n" . $this->pngChunk('IHDR', $ihdr) . $this->pngChunk('IEND', '');
+    }
+
+    private function pngChunk(string $type, string $data): string
+    {
+        return pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
     }
 }

@@ -5,6 +5,7 @@ namespace IH\Services;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile as ReceivedFile;
 use IH\Enums\Filetype;
+use IH\Enums\Orientation;
 use IH\Enums\Rating;
 use IH\Exceptions\FileDuplicate;
 use IH\Exceptions\FileNotUploaded;
@@ -15,6 +16,7 @@ use IH\FileCollection;
 use IH\FileMetaRepository;
 use IH\FileRepository;
 use IH\Services\MimetypeExtractor;
+use IH\Services\VideoProbe;
 use IH\Utils\DirectoryIterator;
 use IH\Utils\FilePath;
 use SplFileInfo;
@@ -28,13 +30,15 @@ class Files
     private const MAX_TAG_NAME_LENGTH = 260;
 
     // Префиксы системных тегов — проставляются системой, через API пользователя недоступны
-    private const TYPE_TAG_PREFIX   = 'type:';
-    private const RATING_TAG_PREFIX = 'rating:';
-    private const BOARD_TAG_PREFIX  = 'board:';
-    private const POST_TAG_PREFIX   = 'post:';
+    private const TYPE_TAG_PREFIX        = 'type:';
+    private const RATING_TAG_PREFIX      = 'rating:';
+    private const BOARD_TAG_PREFIX       = 'board:';
+    private const POST_TAG_PREFIX        = 'post:';
+    private const ORIENTATION_TAG_PREFIX = 'orientation:';
 
     public function __construct(
         private MimetypeExtractor $mimetype_extractor,
+        private VideoProbe $video_probe,
         private ThumbnailCreator $thumbnail_creator,
         private FileRepository $file_repository,
         private FileMetaRepository $file_meta_repository,
@@ -290,6 +294,45 @@ class Files
         ];
     }
 
+    /**
+     * Системный тег ориентации файла для сортировки медиа-файлов:
+     * orientation:horizontal (шире высоты), orientation:vertical (выше ширины),
+     * orientation:universal (квадратный или ориентация неизвестна — видео
+     * без видеопотока, повреждённый файл).
+     *
+     * Предназначена для консольных команд (в том числе массового обхода
+     * files:backfill-meta): размеры изображений читаются из заголовка
+     * (getimagesize), видео — зондируются ffprobe; содержимое файла
+     * не читается, обход остаётся дешёвым.
+     *
+     * @param string $filename Имя файла в директории хранилища
+     *
+     * @return string Полный тег: orientation:<horizontal|vertical|universal>
+     */
+    public function orientationTag(string $filename): string
+    {
+        return self::ORIENTATION_TAG_PREFIX . $this->detectOrientation($this->files_dir . $filename)->value;
+    }
+
+    /**
+     * Системный тег типа файла (type:<mime>): MIME определяется по
+     * сигнатуре заголовка (MimetypeExtractor), содержимое не читается —
+     * расчёт дешёвый. Предназначена для массового обхода
+     * files:backfill-meta: тег типа проставляется всем файлам, включая
+     * уже описанные в базе, — задача может запускаться повторно, например
+     * после появления нового тега, применяемого ко всем файлам.
+     *
+     * @param string $filename Имя файла в директории хранилища
+     *
+     * @return string Полный тег: type:<image|video>
+     *
+     * @throws FileUnsupportedMimetype если MIME не поддерживается
+     */
+    public function typeTag(string $filename): string
+    {
+        return self::TYPE_TAG_PREFIX . $this->extractMimetype($this->files_dir . $filename)->value;
+    }
+
     public function deleteFile(string $filename): void
     {
         $this->file_meta_repository->deleteMeta($filename);
@@ -392,5 +435,40 @@ class Files
         }
 
         return $tag;
+    }
+
+    /**
+     * Ориентация по размерам файла. Изображения (включая GIF — они
+     * Filetype::video в типологии проекта) — getimagesize читает только
+     * заголовок, внешний инструмент не нужен. Видеоформаты (webm, mp4, mov)
+     * — зондируются ffprobe. Размеры недоступны (нет видеопотока,
+     * повреждённый файл) — universal.
+     */
+    private function detectOrientation(string $filepath): Orientation
+    {
+        // @ — предупреждение getimagesize о не-изображении подавляется:
+        // это нормальный случай (видеоформат), а не ошибка чтения
+        $dimensions = @getimagesize($filepath);
+
+        if ($dimensions !== false) {
+            return $this->orientationByDimensions((int) $dimensions[0], (int) $dimensions[1]);
+        }
+
+        $dimensions = $this->video_probe->probe($filepath);
+
+        if ($dimensions === false) {
+            return Orientation::universal;
+        }
+
+        return $this->orientationByDimensions($dimensions[0], $dimensions[1]);
+    }
+
+    private function orientationByDimensions(int $width, int $height): Orientation
+    {
+        return match (true) {
+            $width > $height  => Orientation::horizontal,
+            $height > $width  => Orientation::vertical,
+            default           => Orientation::universal
+        };
     }
 }

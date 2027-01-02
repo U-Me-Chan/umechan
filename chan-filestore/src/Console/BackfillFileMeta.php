@@ -32,7 +32,7 @@ final class BackfillFileMeta extends Command
     {
         $this
             ->setName('files:backfill-meta')
-            ->setDescription('Заполняет метаданные файлов (размер, хеш, системные теги) и проставляет теги постов, досок и рейтингов')
+            ->setDescription('Заполняет метаданные файлов (размер, хеш, системные теги) и проставляет теги постов, досок, рейтингов и ориентации файлов')
             ->addOption('workers', null, InputOption::VALUE_REQUIRED, 'Общее число воркеров обхода', 1)
             ->addOption('worker', null, InputOption::VALUE_REQUIRED, 'Номер воркера, от нуля', 0);
     }
@@ -78,8 +78,12 @@ final class BackfillFileMeta extends Command
         /** @var array<string, list<array{id: int|string, tag: string, is_public: string}>> $posts_map */
         $posts_map = $this->file_repository->findPostsForFiles($names);
 
-        // Файлы с готовыми метаданными пропускаем: хеширование содержимого —
-        // самая дорогая часть обхода, повторный расчёт не нужен
+        // Файлы, уже описанные в базе, не пересчитываем size/hash: хеширование
+        // содержимого — самая дорогая часть обхода, при готовых метаданных
+        // повторный расчёт не нужен. Но и такие файлы не игнорируются: задачу
+        // можно запускать повторно — например, после добавления нового тега,
+        // применяемого ко всем файлам (ориентация, теги постов) — поэтому
+        // системные теги проставляются всем файлам без исключения
         /** @var array<string, true> $existing */
         $existing = array_flip($this->file_meta_repository->findExistingNames($names));
 
@@ -114,12 +118,33 @@ final class BackfillFileMeta extends Command
             }
         }
 
-        // Системные теги поста: пост, доска, рейтинг (непубличная доска — nsfw).
-        // Проставляются и для файлов с готовыми метаданными — теги постов
-        // могли появиться позже метаданных
+        // Системный тег ориентации: горизонтальная, вертикальная, универсальная
+        // (квадратная или видео с неизвестной ориентацией). Проставляется всем
+        // файлам, а не только с готовыми метаданными — тег мог появиться позже
+        // метаданных. Размеры читаются из заголовка (getimagesize) — обход
+        // остаётся дешёвым
         /** @var array<string, string[]> $name_tags */
         $name_tags = [];
 
+        foreach ($names as $name) {
+            // Тег типа: у новых файлов он приходит из readFileMeta (записывается
+            // вместе с метаданными), у файлов с готовыми метаданными — считается
+            // здесь по сигнатуре заголовка, без хеширования содержимого
+            if (isset($existing[$name])) {
+                try {
+                    $name_tags[$name][] = $this->files_service->typeTag($name);
+                } catch (\Throwable $e) {
+                    ++$failed;
+                    $io->error("Файл {$name}: тег типа — ошибка — " . $e::class . ': ' . $e->getMessage());
+                }
+            }
+
+            $name_tags[$name][] = $this->files_service->orientationTag($name);
+        }
+
+        // Системные теги поста: пост, доска, рейтинг (непубличная доска — nsfw).
+        // Проставляются и для файлов с готовыми метаданными — теги постов
+        // могли появиться позже метаданных
         foreach ($posts_map as $name => $posts) {
             foreach ($posts as $post) {
                 try {
@@ -141,12 +166,12 @@ final class BackfillFileMeta extends Command
             }
         }
 
-        if ($name_tags !== []) {
-            try {
-                $this->file_meta_repository->addTagLinksBatch($name_tags);
-            } catch (\Throwable $e) {
-                $io->error('Пакетная простановка тегов: ' . $e::class . ': ' . $e->getMessage());
-            }
+        // Пакетная простановка тегов одной пачкой; addTagLinksBatch сам
+        // пропускает пустой список
+        try {
+            $this->file_meta_repository->addTagLinksBatch($name_tags);
+        } catch (\Throwable $e) {
+            $io->error('Пакетная простановка тегов: ' . $e::class . ': ' . $e->getMessage());
         }
 
         if ($failed > 0) {
