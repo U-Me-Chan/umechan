@@ -42,7 +42,8 @@ class UploadFile implements IController
         } catch (FileNotUploaded) {
             return new Response(new DTOError('file not uploaded'), Response::HTTP_INTERNAL_SERVER_ERROR);
         } catch (Throwable $e) {
-            return new Response(new DTOError('internal server error: ' . $e->getMessage()), Response::HTTP_INTERNAL_SERVER_ERROR);
+            error_log($e->getMessage());
+            return new Response(new DTOError('internal server error'), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         $data = new DTOUploadedFile(
